@@ -1,0 +1,40 @@
+{
+  "model_version": "seasonal-profile-v1",
+  "home": 1,
+  "slot_definition": "15-minute time-of-day bucket x weekday/weekend groups -> 2 x 96 = 192 slots",
+  "bucket_minutes": 15,
+  "weekend_grouping": true,
+  "n_day_groups": 2,
+  "n_slots": 96,
+  "fit_start": "2013-10-09 13:06:00",
+  "fit_end": "2014-11-30 23:59:00",
+  "fit_rows": 601134,
+  "valid_rows": 527743,
+  "min_slot_samples": 30,
+  "min_spread_kw": 0.02,
+  "global_median_kw": 0.24,
+  "global_spread_kw": 0.09165,
+  "fallback_counts": {
+    "slot+mad": 192
+  },
+  "expected_kw_min_median_max": [
+    0.1869,
+    0.2337,
+    0.5116
+  ],
+  "spread_kw_min_median_max": [
+    0.0267,
+    0.0836,
+    0.2773
+  ],
+  "sanity_week": {
+    "week_start": "2014-06-02 00:00:00",
+    "rows": 10080,
+    "valid_rows": 10048,
+    "mean_actual_kw": 0.3068,
+    "mean_expected_kw": 0.2682,
+    "mean_abs_error_kw": 0.1342
+  },
+  "artifact": "artifacts/seasonal_profile.json",
+  "plot": "reports/profile_fit_week.png"
+}

@@ -5,9 +5,9 @@
 > This file is the single source of truth for **how much is done and what is left**.
 
 - **Last updated:** 2026-12-31
-- **Current milestone:** M4 — Features & seasonal-profile baseline
-- **Overall progress:** 4 / 16 milestones done (M0–M3 done; M4 next)
-- **Next action:** start M4 — calendar/lag features and robust time-of-day × weekday slot profile (median + MAD/IQR), fit on fit slice only, cold-start rule, leakage tests, `reports/` sanity plot
+- **Current milestone:** M5 — Residual scoring & threshold selection
+- **Overall progress:** 5 / 16 milestones done (M0–M4 done; M5 next)
+- **Next action:** start M5 — score `(actual − expected) / spread` (negative → never alert), threshold tuning on the tune slice to ≤ 1 false alarm/day, store chosen thresholds in `meta`, score/threshold unit tests
 
 ---
 
@@ -56,7 +56,7 @@ Each milestone is one sprint (~150–200 agent requests). Dependencies are hard 
 | M1 | REFIT data acquisition & home selection | M0 | `done` |
 | M2 | Cleaning, 1-min resampling & data-quality report | M1 | `done` |
 | M3 | SQLite store, schema & idempotent ingestion | M2 | `done` |
-| M4 | Features & seasonal-profile baseline | M3 | `todo` |
+| M4 | Features & seasonal-profile baseline | M3 | `done` |
 | M5 | Residual scoring & threshold selection | M4 | `todo` |
 | M6 | Event lifecycle (persistence, dedup, re-arm) & alert payload | M5 | `todo` |
 | M7 | Telegram delivery with chart snapshot & dry-run mode | M6 | `todo` |
@@ -139,15 +139,26 @@ provided both branches merge back before M13. Keep file ownership disjoint.
 
 ### M4 — Features & seasonal-profile baseline
 **Goal:** calendar/lag features and a robust time-of-day × weekday expected-usage profile.
-- Deliverables: `features.py`, profile fit/predict functions, saved profile artifact,
-  leakage tests.
+- Deliverables: `src/energy_anomaly/features.py` (features + `SeasonalProfile`),
+  `scripts/fit_profile.py`, `tests/test_features.py`, artifact
+  `artifacts/seasonal_profile.json` (gitignored), `reports/profile_fit_summary.json`,
+  `reports/profile_fit_week.png`; `profile:` block added to `config.yaml`.
 - Gates:
-  - [ ] Slot definition documented (e.g. 15-min time bucket × weekday/weekend grouping)
-  - [ ] Robust location/spread (median + MAD/IQR) per slot, fitted on fit-slice only
-  - [ ] Zero/near-zero spread slots handled explicitly (fallback scale rule)
-  - [ ] Cold-start rule defined (minimum history before scoring; warm-up skipped)
-  - [ ] Test proves no future data leaks into a timestamp's features/profile
-  - [ ] Sanity plot of actual vs expected on a fit-week saved to `reports/`
+  - [x] Slot definition documented (`features.py` docstring, `docs/spec.md` §5.2, summary):
+        15-min bucket × weekday/weekend groups → 2 × 96 = 192 slots, `slot_key` shared with GBM
+  - [x] Robust median + MAD-sigma per slot, fit slice only: 2013-10-09 → 2014-11-30,
+        527,743 valid rows, 192/192 slots direct `slot+mad`; expected median 0.234 kW,
+        spread median 0.084 kW (range 0.027–0.277); artifact saved
+  - [x] Zero/near-zero spread fallback: MAD-sigma → IQR-sigma → global residual sigma → floor
+        0.02 kW; thin slots (<30 samples) pool same time slot then global; tests cover constant
+        series (floor), MAD=0/IQR>0 (iqr), 2 days (pooled), 1 day (global)
+  - [x] Cold-start rule: `scorable_mask` marks `ts < first_reading + 7 days` unscorable
+        (config `min_history.cold_start_days`); boundary tested; sleeps in detector at M5
+  - [x] Leakage tests pass: truncating/mutating future values leaves features at ≤ cut
+        unchanged; changing the current reading leaves same-row features unchanged; lag and
+        rolling hand-computed checks; `predict` uses timestamps only
+  - [x] Sanity plot saved: `reports/profile_fit_week.png` (fit week 2014-06-02, 10,048 valid
+        minutes, mean abs error 0.134 kW) + `reports/profile_fit_summary.json`
 
 ### M5 — Residual scoring & threshold selection
 **Goal:** normalized residual score and a threshold that spends the ≤1 false alarm/day budget.
@@ -299,6 +310,7 @@ Resolve blockers here as they clear, with date + how. Never ask for Telegram cre
 | 2026-12-31 | M2 | Implemented `data.py` (1-min mean kW, strict grid, gap policy, DQ stats) + build script; built tracked parquet `house{1,2,5}_1min.parquet` (8.3/7.0/10.4 MB) + dq json + manifest; fixed long-gap interpolation bug; added `tests/test_data.py`; set chronological split in config (fit→2014-12-01, tune→2015-02-01, holdout after) | `pytest`: 8 passed; parquet files in `data/refit_1min/`; `docs/data-card.md` |
 | 2026-12-31 | — | Docs taken out of git (D36): `docs/` untracked + gitignored, kept local on disk; commit style switched to plain human-sounding messages (D37); README/AGENTS updated | `git rm -r --cached docs`; `.gitignore` |
 | 2026-12-31 | M3 | Added SQLite store (`store.py`): readings/scores/events/alerts/meta/dq_summary schema, integrity constraints (one open event, one alert per event), idempotent parquet ingest, DQ upsert, meta helpers; CLI `init-db` + `ingest`; built `data/energy.db` (gitignored) with 804,702 rows | `pytest`: 18 passed; `energy-anomaly ingest` twice → 804,702 inserted then 0; `tests/test_store.py` |
+| 2026-12-31 | M4 | Added causal features (`make_features`: calendar, lags, shifted rolling mean/std), `scorable_mask` cold-start rule, `SeasonalProfile` (median + fallback spread chain, thin-slot pooling, JSON artifact), `scripts/fit_profile.py`; added `profile:` config; fitted on fit slice (527,743 valid rows, 192/192 direct slots) and generated sanity week plot | `pytest`: 32 passed (14 new in `tests/test_features.py`); `artifacts/seasonal_profile.json`; `reports/profile_fit_summary.json`; `reports/profile_fit_week.png` |
 
 ---
 

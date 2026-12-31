@@ -31,7 +31,14 @@ windows:
   rolling_minutes: [15, 60]
 
 min_history:
-  cold_start_days: 7                    # no scoring until this much fit history exists
+  cold_start_days: 7                    # no scoring until this many days after the first reading
+
+profile:
+  artifact_path: "artifacts/seasonal_profile.json"   # gitignored model artifact
+  min_slot_samples: 30                  # fewer valid fit values -> pooled time-slot fallback
+  min_spread_kw: 0.02                   # absolute spread floor (kW) for zero-spread slots
+  sanity_week_start: "2014-06-02"       # week used for the M4 actual-vs-expected sanity plot
+  sanity_plot_path: "reports/profile_fit_week.png"
 
 detector:
   persistence_readings: 2               # consecutive abnormal readings to confirm a surge
