@@ -70,6 +70,12 @@ alerting:
   advice_line: "Check whether high-power equipment is running unexpectedly (heater, water heater, pumps, etc.)."
   chart_dir: "artifacts/charts"         # gitignored event chart snapshots
   chart_lookback_minutes: 30            # minutes of history shown in the alert chart
+  telegram:
+    api_base: "https://api.telegram.org"
+    timeout_seconds: 15
+    max_retries: 2
+    retry_backoff_seconds: 1.0
+# Telegram credentials are read from .env (gitignored): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
 
 replay:
   speed: 30                             # minutes of data per real-minute (demo only)

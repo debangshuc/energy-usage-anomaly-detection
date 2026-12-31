@@ -7,15 +7,26 @@ reads the payload stored in the `alerts` table.
 
 from __future__ import annotations
 
+import json
+import logging
+import sqlite3
+import time
 from pathlib import Path
-from typing import Any, Mapping
+from typing import Any, Callable, Mapping
 
 import pandas as pd
+import requests
+
+from energy_anomaly.config import load_config, load_telegram_credentials
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_ADVICE = (
     "Check whether high-power equipment is running unexpectedly "
     "(heater, water heater, pumps, etc.)."
 )
+TELEGRAM_CAPTION_LIMIT = 1024
+DEFAULT_API_BASE = "https://api.telegram.org"
 
 
 def _naive_ts(value: Any) -> pd.Timestamp:
@@ -168,3 +179,220 @@ def render_chart_snapshot(
     fig.savefig(out, facecolor="white")
     plt.close(fig)
     return out
+
+
+# ------------------------------------------------------------- Telegram (M7)
+
+
+def _truncate(text: str, limit: int = TELEGRAM_CAPTION_LIMIT) -> str:
+    if len(text) <= limit:
+        return text
+    return text[: limit - 1].rstrip() + "…"
+
+
+def _redact(text: str, token: str | None) -> str:
+    """Never let the bot token leak into stored/logged error messages."""
+    if token:
+        text = text.replace(token, "<redacted>")
+    return text
+
+
+def send_telegram_alert(
+    payload: Mapping[str, Any],
+    credentials: Any,
+    chart_path: str | Path | None = None,
+    *,
+    api_base: str = DEFAULT_API_BASE,
+    timeout: float = 15.0,
+    max_retries: int = 2,
+    backoff_seconds: float = 1.0,
+    session: Any = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> dict[str, Any]:
+    """Send one alert (chart photo + caption, or text fallback) via the Telegram Bot API.
+
+    Returns a result dict ``{ok, status, error, attempts, message_id, method}`` and never
+    raises for network/API problems. ``status`` is one of ``sent``, ``missing_credentials``
+    or ``failed``. Tokens are redacted from error strings.
+    """
+    token = getattr(credentials, "bot_token", None)
+    chat_id = getattr(credentials, "chat_id", None)
+    if not token or not chat_id:
+        return {
+            "ok": False,
+            "status": "missing_credentials",
+            "error": "Telegram credentials are not configured",
+            "attempts": 0,
+            "message_id": None,
+            "method": None,
+        }
+
+    text = str(payload.get("text") or format_event_message(payload))
+    candidate = chart_path if chart_path is not None else payload.get("chart_path")
+    chart: Path | None = Path(candidate) if candidate else None
+    use_photo = bool(chart is not None and chart.exists())
+    method = "sendPhoto" if use_photo else "sendMessage"
+    post = session.post if session is not None else requests.post
+    base = api_base.rstrip("/")
+    attempts = 0
+    last_error: str | None = None
+    retries = max(0, int(max_retries))
+
+    for attempt in range(retries + 1):
+        attempts += 1
+        try:
+            if use_photo:
+                url = f"{base}/bot{token}/sendPhoto"
+                with open(chart, "rb") as fh:
+                    resp = post(
+                        url,
+                        data={"chat_id": str(chat_id), "caption": _truncate(text)},
+                        files={"photo": (chart.name, fh, "image/png")},
+                        timeout=timeout,
+                    )
+            else:
+                url = f"{base}/bot{token}/sendMessage"
+                resp = post(
+                    url,
+                    data={"chat_id": str(chat_id), "text": text},
+                    timeout=timeout,
+                )
+            status = getattr(resp, "status_code", None)
+            try:
+                body = resp.json()
+            except Exception:
+                body = None
+            if status == 200 and isinstance(body, dict) and body.get("ok"):
+                result = body.get("result") or {}
+                return {
+                    "ok": True,
+                    "status": "sent",
+                    "error": None,
+                    "attempts": attempts,
+                    "message_id": result.get("message_id"),
+                    "method": method,
+                }
+            description = body.get("description") if isinstance(body, dict) else None
+            last_error = f"Telegram API error: HTTP {status}" + (f" - {description}" if description else "")
+        except Exception as exc:  # network errors, timeouts, bad responses
+            last_error = f"{type(exc).__name__}: {exc}"
+        last_error = _redact(last_error or "", token)
+        if attempt < retries and backoff_seconds > 0:
+            sleep(float(backoff_seconds))
+
+    return {
+        "ok": False,
+        "status": "failed",
+        "error": last_error,
+        "attempts": attempts,
+        "message_id": None,
+        "method": method,
+    }
+
+
+def deliver_alert(
+    conn: sqlite3.Connection,
+    alert_id: int,
+    cfg: Mapping[str, Any] | None = None,
+    *,
+    credentials: Any = None,
+    dry_run: bool | None = None,
+    session: Any = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> dict[str, Any]:
+    """Deliver one stored alert row and record the outcome in ``alerts.ok/error``.
+
+    * ``alerting.dry_run: true`` (default) logs the exact payload + chart path and sends
+      nothing; the DB row is left untouched.
+    * Missing/failed Telegram credentials or API errors never raise: the row is marked
+      ``ok = 0`` with a sanitised error and the pipeline keeps going.
+    * An alert that is already ``ok = 1`` is not sent again (status ``already_sent``).
+    """
+    cfg = cfg or load_config()
+    a = cfg.get("alerting", {}) or {}
+    dry = bool(a.get("dry_run", True)) if dry_run is None else bool(dry_run)
+
+    row = conn.execute(
+        "SELECT id, event_id, channel, ok, error, payload FROM alerts WHERE id = ?",
+        (int(alert_id),),
+    ).fetchone()
+    if row is None:
+        return {
+            "ok": False,
+            "status": "not_found",
+            "alert_id": int(alert_id),
+            "event_id": None,
+            "error": "alert row not found",
+            "attempts": 0,
+            "message_id": None,
+            "method": None,
+        }
+
+    payload = json.loads(row["payload"])
+    text = str(payload.get("text") or format_event_message(payload))
+    base_result = {"alert_id": int(alert_id), "event_id": int(row["event_id"])}
+
+    if int(row["ok"]) == 1:
+        return {
+            **base_result,
+            "ok": True,
+            "status": "already_sent",
+            "error": None,
+            "attempts": 0,
+            "message_id": None,
+            "method": None,
+        }
+
+    if dry:
+        logger.info(
+            "[dry-run] alert %s (event %s) not sent:\n%s\nchart=%s",
+            alert_id,
+            row["event_id"],
+            text,
+            payload.get("chart_path"),
+        )
+        return {
+            **base_result,
+            "ok": False,
+            "status": "dry_run",
+            "error": None,
+            "attempts": 0,
+            "message_id": None,
+            "method": None,
+        }
+
+    if credentials is None:
+        credentials = load_telegram_credentials()
+    tcfg = a.get("telegram", {}) or {}
+    result = send_telegram_alert(
+        payload,
+        credentials,
+        payload.get("chart_path"),
+        api_base=str(tcfg.get("api_base", DEFAULT_API_BASE)),
+        timeout=float(tcfg.get("timeout_seconds", 15.0)),
+        max_retries=int(tcfg.get("max_retries", 2)),
+        backoff_seconds=float(tcfg.get("retry_backoff_seconds", 1.0)),
+        session=session,
+        sleep=sleep,
+    )
+
+    with conn:
+        if result["ok"]:
+            conn.execute("UPDATE alerts SET ok = 1, error = NULL WHERE id = ?", (int(alert_id),))
+        else:
+            conn.execute(
+                "UPDATE alerts SET ok = 0, error = ? WHERE id = ?",
+                (result.get("error") or result["status"], int(alert_id)),
+            )
+
+    if result["ok"]:
+        logger.info(
+            "alert %s sent to Telegram (message_id=%s, method=%s, attempts=%s)",
+            alert_id,
+            result.get("message_id"),
+            result.get("method"),
+            result.get("attempts"),
+        )
+    else:
+        logger.warning("alert %s delivery failed: %s", alert_id, result.get("error") or result["status"])
+    return {**base_result, **result}

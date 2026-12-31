@@ -5,9 +5,9 @@
 > This file is the single source of truth for **how much is done and what is left**.
 
 - **Last updated:** 2026-12-31
-- **Current milestone:** M7 — Telegram delivery with chart snapshot & dry-run mode
-- **Overall progress:** 7 / 16 milestones done (M0–M6 done; M7 next)
-- **Next action:** start M7 — `alerts.py` sender (Telegram Bot API via `requests`, token/chat id from `.env`), retry + error logging into `alerts.ok/error`, dry-run mode (default), mocked tests. **Ask the user for bot token + chat ID at the start of M7 (blocker B2, decision D34).**
+- **Current milestone:** M8 — Minute pipeline, scheduler & accelerated replay clock
+- **Overall progress:** 8 / 16 milestones done (M0–M7 done; M8 next)
+- **Next action:** start M8 — `pipeline.run_once` (load new readings → score via profile/GBM artifact → `EventEngine.process` → `deliver_alert`), clock abstraction (live vs replay), APScheduler/cron entry, `scripts/replay_demo.py`, idempotent per timestamp, crash-resume tests
 
 ---
 
@@ -59,7 +59,7 @@ Each milestone is one sprint (~150–200 agent requests). Dependencies are hard 
 | M4 | Features & seasonal-profile baseline | M3 | `done` |
 | M5 | Residual scoring & threshold selection | M4 | `done` |
 | M6 | Event lifecycle (persistence, dedup, re-arm) & alert payload | M5 | `done` |
-| M7 | Telegram delivery with chart snapshot & dry-run mode | M6 | `todo` |
+| M7 | Telegram delivery with chart snapshot & dry-run mode | M6 | `done` |
 | M8 | Minute pipeline, scheduler & accelerated replay clock | M7 | `todo` |
 | M9 | Minimal Streamlit dashboard | M8 (needs M3) | `todo` |
 | M10 | Anomaly injection engine (real appliance-profile replay) | M2, M3 | `todo` |
@@ -212,14 +212,23 @@ provided both branches merge back before M13. Keep file ownership disjoint.
 
 ### M7 — Telegram delivery with chart snapshot & dry-run mode
 **Goal:** real Telegram alerts when credentials exist; safe logged dry-run otherwise.
-- Deliverables: `alerts.py` sender, retry/error logging, `.env` usage, manual test evidence.
+- Deliverables: `send_telegram_alert` + `deliver_alert` in `alerts.py`,
+  `scripts/send_test_alert.py` (`--live`), `alerting.telegram` config block,
+  `tests/test_alerts.py`.
 - Gates:
-  - [ ] Message + chart photo delivered through the Bot API (mocked test passes)
-  - [ ] Live test evidence recorded in progress log (message sent with a test token) — or
-        explicitly marked "pending credentials" as an open blocker, not silently skipped
-  - [ ] Missing/failed Telegram never crashes the pipeline; failure logged in `alerts`
-  - [ ] Dry-run mode prints/logs the exact payload without sending
-  - [ ] No token/chat-id in code, logs, or git history
+  - [x] Message + chart photo delivered through the Bot API (14 mocked tests pass:
+        `sendPhoto` with caption + PNG, `sendMessage` fallback, retries, caption truncation)
+  - [x] Live test evidence recorded (2026-12-31): `scripts/send_test_alert.py --live` →
+        status `sent`, method `sendPhoto`, message_id **3**, attempts 1, DB `ok=1`; dry-run
+        mode logged the same payload with status `dry_run` and row untouched
+  - [x] Missing/failed Telegram never crashes: API/network errors and missing credentials
+        return `failed`/`missing_credentials` and write sanitised `alerts.error`; tests pass
+  - [x] Dry-run (config default `alerting.dry_run: true`) logs the exact text + chart path
+        without sending (tests assert no network call, row left untouched)
+  - [x] No token/chat-id in code, logs, DB, or git: credentials read only from `.env`
+        (gitignored); token redacted as `<redacted>` in error strings (tested)
+- Note: `scripts/send_test_alert.py --live` output is the live evidence; the real `alerts`
+  table in `data/energy.db` was not polluted (test used a throwaway DB).
 
 ### M8 — Minute pipeline, scheduler & accelerated replay clock
 **Goal:** one command scores each new minute; the same path runs live or in replay.
@@ -318,7 +327,7 @@ provided both branches merge back before M13. Keep file ownership disjoint.
 | # | Item | Needed for | Status |
 |---|---|---|---|
 | B1 | Network access to REFIT data (or approved mirror) | M1 | **resolved 2026-12-31** — Zenodo record 5063428 reachable; only Houses 1–5, 11 hosted there; chose 1 (primary), 2, 5 (holdout); 3/11 avoided (solar generation on aggregate) |
-| B2 | Telegram bot token + chat ID (BotFather) | M7 live test | **deferred by user (2026-12-31): will provide when asked; ask at start of M7, use dry-run until then** |
+| B2 | Telegram bot token + chat ID (BotFather) | M7 live test | **resolved 2026-12-31** — user filled `.env` (gitignored); live test sent, message_id 3, `sendPhoto`, DB `ok=1` |
 | B3 | Python 3.11+ environment with venv | M0 | **resolved 2026-12-31** — Python 3.15.3, `.venv/` created, all deps installed |
 | B4 | Confirmation that primary home has ≥ 12 months usable aggregate coverage | M1 | **resolved 2026-12-31** — House 1: 804,702 valid minutes (~559 days, 87.46 % coverage); fit slice 368.7 valid days |
 
@@ -339,6 +348,7 @@ Resolve blockers here as they clear, with date + how. Never ask for Telegram cre
 | 2026-12-31 | M4 | Added causal features (`make_features`: calendar, lags, shifted rolling mean/std), `scorable_mask` cold-start rule, `SeasonalProfile` (median + fallback spread chain, thin-slot pooling, JSON artifact), `scripts/fit_profile.py`; added `profile:` config; fitted on fit slice (527,743 valid rows, 192/192 direct slots) and generated sanity week plot | `pytest`: 32 passed (14 new in `tests/test_features.py`); `artifacts/seasonal_profile.json`; `reports/profile_fit_summary.json`; `reports/profile_fit_week.png` |
 | 2026-12-31 | M5 | Added `detector.py` (normalised residual score, persistence triggers, trigger/event matching, threshold grid search), `store.upsert_scores`, `scripts/tune_threshold.py`, detector/store tests; tuned provisional threshold on tune slice with 60 parametric spikes; saved thresholds + evidence in SQLite meta, scores for 87,695 tune-slice minutes, tuning report + curve plot | `pytest`: 48 passed; `meta.detector.alert_threshold=83.49`, `recovery=41.7433`, recall 10/60, 0.984 FA/day (budget met); `reports/threshold_tuning.json/.png` |
 | 2026-12-31 | M6 | Added `EventEngine` (PENDING/ACTIVE/RESOLVED state machine with hits, hysteresis, one alert/event, restart-safe `last_processed_ts` guard), `alerts.py` (payload, text formatter, chart snapshot), schema v2 (`events.hits` + migration), alerting config, lifecycle tests; smoke-ran 3 tune days through the engine | `pytest`: 59 passed; smoke: 2 events + 2 alerts + charts for 2015-01-05→08; `tests/test_lifecycle.py` |
+| 2026-12-31 | M7 | Added Telegram delivery: `send_telegram_alert` (sendPhoto + caption / sendMessage fallback, retries, token redaction), `deliver_alert` (dry-run default, already-sent guard, `alerts.ok/error` updates, never raises), `alerting.telegram` config, `scripts/send_test_alert.py`, 14 tests; user filled `.env`; ran dry-run then live send test | `pytest`: 73 passed; live test → `sent`, `sendPhoto`, message_id 3, attempts 1, DB ok=1; dry-run logged payload |
 
 ---
 
