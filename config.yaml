@@ -1,0 +1,54 @@
+# Energy Usage Anomaly Detection — main configuration.
+# Secrets (Telegram credentials) live in .env, never here.
+
+project:
+  name: "Energy Usage Anomaly Detection"
+  building_label: "House 1 (REFIT)"
+
+data:
+  raw_dir: "data/raw/refit"             # gitignored raw 8-second CSVs
+  tracked_1min_dir: "data/refit_1min"   # git-tracked 1-min parquet (selected homes)
+  interim_dir: "data/interim"           # gitignored
+  db_path: "data/energy.db"             # gitignored SQLite store
+  primary_home: 1                       # REFIT House number
+  holdout_homes: [2, 5]
+  resample_rule: "1min"
+  gap_interpolate_max_minutes: 5
+
+split:
+  # ISO dates set in M2 after inspecting data coverage (chronological, no overlap):
+  fit_end: null
+  tune_end: null
+  # holdout = everything after tune_end
+
+slots:
+  bucket_minutes: 15
+  weekend_grouping: true
+
+windows:
+  lag_minutes: [1, 5, 15, 60]
+  rolling_minutes: [15, 60]
+
+min_history:
+  cold_start_days: 7                    # no scoring until this much fit history exists
+
+detector:
+  persistence_readings: 2               # consecutive abnormal readings to confirm a surge
+  alert_threshold: null                 # set in M5
+  recovery_threshold: null              # set in M5 (< alert_threshold)
+  detection_window_minutes: 5           # evaluation tolerance for "detected"
+
+evaluation:
+  target_false_alarms_per_day: 1.0
+  injection_min_events_per_slice: 50
+  seed: 42
+
+alerting:
+  dry_run: true                         # true = log payload, do not call Telegram
+  dashboard_url: "http://localhost:8501"
+
+replay:
+  speed: 30                             # minutes of data per real-minute (demo only)
+
+dashboard:
+  refresh_seconds: 30

@@ -221,3 +221,18 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# -- Project-specific ------------------------------------------------
+# Raw / interim data and local DB stay out of git (too large for GitHub).
+# Only the 1-min resampled parquet files under data/refit_1min/ are tracked.
+data/raw/
+data/interim/
+data/*.db
+data/*.sqlite
+data/*.sqlite3
+data/*.db-journal
+*.sqlite
+*.db-journal
+artifacts/
+reports/_scratch/
+.DS_Store
