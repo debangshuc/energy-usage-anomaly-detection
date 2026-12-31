@@ -206,7 +206,8 @@ def test_dry_run_logs_payload_without_sending(alert_db, caplog, monkeypatch):
     assert "Unusual electricity surge detected" in caplog.text
     assert "6.40 kW vs 1.10 kW expected" in caplog.text
     row = conn.execute("SELECT ok, error FROM alerts WHERE id = ?", (alert_id,)).fetchone()
-    assert row["ok"] == 0 and row["error"] is None  # untouched in dry-run
+    # handled in dry-run: not sent, and marked so restarts don't re-handle it
+    assert row["ok"] == 0 and row["error"] == "dry_run (not sent)"
 
 
 def test_deliver_success_updates_alert_row(alert_db):

@@ -12,10 +12,10 @@ one explainable Telegram alert per surge to the building manager.
 
 ## Status
 
-M0–M7 done (scaffold, REFIT acquisition, 1-min cleaning, SQLite store, causal features +
+M0–M8 done (scaffold, REFIT acquisition, 1-min cleaning, SQLite store, causal features +
 seasonal-profile baseline, residual scoring + provisional threshold tuning, event lifecycle
-and alert payload, Telegram delivery + dry-run). Next up: M8 (minute pipeline, scheduler,
-replay clock) — see `state.md` for the live table.
+and alert payload, Telegram delivery + dry-run, minute pipeline + scheduler + replay clock).
+Next up: M9 (minimal Streamlit dashboard) — see `state.md` for the live table.
 
 ## Quick start
 

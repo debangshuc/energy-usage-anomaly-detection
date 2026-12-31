@@ -40,6 +40,18 @@ profile:
   sanity_week_start: "2014-06-02"       # week used for the M4 actual-vs-expected sanity plot
   sanity_plot_path: "reports/profile_fit_week.png"
 
+pipeline:
+  batch_limit: 5000                     # max readings processed per run_once call (catch-up)
+  auto_deliver: true                    # deliver the alert immediately when an event activates
+  model: "seasonal_profile"             # expected-usage model (M12 adds gradient_boosting)
+  history_start: null                   # default: earliest reading in DB (cold-start anchor)
+
+replay:
+  speed: 30                             # simulated minutes per real minute in replay_demo (0 = no sleep)
+  start: "2015-01-06 09:43"             # default replay window (contains a real surge at 09:46-09:47)
+  end: "2015-01-06 09:50"
+  db_path: "data/replay.db"             # gitignored throwaway replay database
+
 detector:
   persistence_readings: 2               # consecutive abnormal readings to confirm a surge
   alert_threshold: null                 # set by scripts/tune_threshold.py (also stored in DB meta)
@@ -76,9 +88,6 @@ alerting:
     max_retries: 2
     retry_backoff_seconds: 1.0
 # Telegram credentials are read from .env (gitignored): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
-
-replay:
-  speed: 30                             # minutes of data per real-minute (demo only)
 
 dashboard:
   refresh_seconds: 30

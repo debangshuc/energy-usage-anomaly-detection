@@ -5,9 +5,9 @@
 > This file is the single source of truth for **how much is done and what is left**.
 
 - **Last updated:** 2026-12-31
-- **Current milestone:** M8 — Minute pipeline, scheduler & accelerated replay clock
-- **Overall progress:** 8 / 16 milestones done (M0–M7 done; M8 next)
-- **Next action:** start M8 — `pipeline.run_once` (load new readings → score via profile/GBM artifact → `EventEngine.process` → `deliver_alert`), clock abstraction (live vs replay), APScheduler/cron entry, `scripts/replay_demo.py`, idempotent per timestamp, crash-resume tests
+- **Current milestone:** M9 — Minimal Streamlit dashboard
+- **Overall progress:** 9 / 16 milestones done (M0–M8 done; M9 next)
+- **Next action:** start M9 — read-only Streamlit dashboard (`src/energy_anomaly/dashboard.py`), light neutral `.streamlit/config.toml` (no neon/gradients), sections: status header, actual vs expected band with flagged points, events & alerts table, data-quality summary; run on `data/replay.db` demo state, save screenshot to `reports/dashboard.png`
 
 ---
 
@@ -60,7 +60,7 @@ Each milestone is one sprint (~150–200 agent requests). Dependencies are hard 
 | M5 | Residual scoring & threshold selection | M4 | `done` |
 | M6 | Event lifecycle (persistence, dedup, re-arm) & alert payload | M5 | `done` |
 | M7 | Telegram delivery with chart snapshot & dry-run mode | M6 | `done` |
-| M8 | Minute pipeline, scheduler & accelerated replay clock | M7 | `todo` |
+| M8 | Minute pipeline, scheduler & accelerated replay clock | M7 | `done` |
 | M9 | Minimal Streamlit dashboard | M8 (needs M3) | `todo` |
 | M10 | Anomaly injection engine (real appliance-profile replay) | M2, M3 | `todo` |
 | M11 | Evaluation harness: split protocol, metrics & baselines | M5, M10 | `todo` |
@@ -232,14 +232,38 @@ provided both branches merge back before M13. Keep file ownership disjoint.
 
 ### M8 — Minute pipeline, scheduler & accelerated replay clock
 **Goal:** one command scores each new minute; the same path runs live or in replay.
-- Deliverables: `pipeline.py` (`run_once`), `scripts/replay_demo.py`, scheduler entry
-  (APScheduler or documented cron/Task Scheduler command), clock abstraction.
+- Deliverables: `src/energy_anomaly/pipeline.py` (`Pipeline`, `run_once`, `LiveClock`,
+  `ReplayClock`, `FixedClock`, `load_expected_model`, `prepare_replay_db`),
+  `scripts/replay_demo.py`, `scripts/scheduler.py` (APScheduler), CLI `run-once`,
+  `pipeline:`/`replay:` config blocks, `tests/test_pipeline.py`,
+  evidence logs `reports/replay_demo.log`, `reports/replay_resume.log`,
+  `reports/scheduler_dry_run.log`, `reports/replay_demo_last.json`.
 - Gates:
-  - [ ] `run_once` is idempotent per timestamp and safe to run every minute
-  - [ ] Replay of N minutes reproduces offline scores exactly (same code path, injected clock)
-  - [ ] Replay reaches a seeded surge and triggers the M7 alert path (dry-run acceptable)
-  - [ ] Scheduler dry-run evidence captured (one run, log excerpt)
-  - [ ] Killing mid-replay and restarting resumes without duplicates or lost alerts
+  - [x] `run_once` idempotent per timestamp & safe every minute: second call at same clock
+        is a no-op (`candidates=0, processed=0`, no new scores/events/alerts); `batch_limit`
+        increments process in order (2+2+1 readings); cursor in `meta['pipeline.cursor_ts']`
+  - [x] Replay of N minutes reproduces offline scores exactly: 30-minute replay on a fitted
+        profile is bit-for-bit equal (`np.array_equal`) to the offline vectorised
+        `compute_scores` for score/expected/spread; `model_version = seasonal-profile-v1`
+  - [x] Seeded surge reaches M7 alert path: unit test with fake Telegram session (sendPhoto,
+        message_id 901, exactly 1 call, alert `ok=1`); real replay 2015-01-06 09:43→09:50:
+        pending 09:46 → activated + dry-run alert 09:47 (10.36 kW vs 0.23 kW, 44.7× usual,
+        chart `artifacts/charts/event_1.png`) → resolved 09:48 (evidence
+        `reports/replay_demo.log`, `reports/replay_demo_last.json`)
+  - [x] Scheduler dry-run evidence: APScheduler `BackgroundScheduler` ran 8 ticks
+        (`--interval-seconds 0.25`, replay-scheduled, fresh DB): tick 4 pending 09:46,
+        tick 5 activated + dry-run alert 09:47 (`alerts=1`), tick 6 resolved 09:48,
+        "scheduler stopped after 8 tick(s)"; log `reports/scheduler_dry_run.log`.
+        Cron/Task Scheduler command documented: `python -m energy_anomaly.cli run-once`
+        (CLI added; note APScheduler fix: per-tick SQLite connection on worker thread)
+  - [x] Kill mid-replay & restart resumes without duplicates/lost alerts: crash-simulation
+        test kills delivery after the alert row is created → restart delivers pending alert
+        once (sendPhoto), reprocessed minute is `skipped`, final: 1 event, 1 alert, 1 send,
+        12/12 scores; second test covers pending alert with no new readings; real replay
+        resume 09:43→09:45 then re-run resumed 09:46→09:50 → 1 event/1 alert, cursor 09:50
+        (`reports/replay_resume.log`)
+  - [x] `pytest`: 83 passed (10 new pipeline tests; M7 dry-run test updated for
+        `error='dry_run (not sent)'`)
 
 ### M9 — Minimal Streamlit dashboard
 **Goal:** a calm, minimal light-theme dashboard fed only from SQLite.
@@ -349,6 +373,7 @@ Resolve blockers here as they clear, with date + how. Never ask for Telegram cre
 | 2026-12-31 | M5 | Added `detector.py` (normalised residual score, persistence triggers, trigger/event matching, threshold grid search), `store.upsert_scores`, `scripts/tune_threshold.py`, detector/store tests; tuned provisional threshold on tune slice with 60 parametric spikes; saved thresholds + evidence in SQLite meta, scores for 87,695 tune-slice minutes, tuning report + curve plot | `pytest`: 48 passed; `meta.detector.alert_threshold=83.49`, `recovery=41.7433`, recall 10/60, 0.984 FA/day (budget met); `reports/threshold_tuning.json/.png` |
 | 2026-12-31 | M6 | Added `EventEngine` (PENDING/ACTIVE/RESOLVED state machine with hits, hysteresis, one alert/event, restart-safe `last_processed_ts` guard), `alerts.py` (payload, text formatter, chart snapshot), schema v2 (`events.hits` + migration), alerting config, lifecycle tests; smoke-ran 3 tune days through the engine | `pytest`: 59 passed; smoke: 2 events + 2 alerts + charts for 2015-01-05→08; `tests/test_lifecycle.py` |
 | 2026-12-31 | M7 | Added Telegram delivery: `send_telegram_alert` (sendPhoto + caption / sendMessage fallback, retries, token redaction), `deliver_alert` (dry-run default, already-sent guard, `alerts.ok/error` updates, never raises), `alerting.telegram` config, `scripts/send_test_alert.py`, 14 tests; user filled `.env`; ran dry-run then live send test | `pytest`: 73 passed; live test → `sent`, `sendPhoto`, message_id 3, attempts 1, DB ok=1; dry-run logged payload |
+| 2026-12-31 | M8 | Added `pipeline.py` (Pipeline.run_once, Live/Replay/Fixed clocks, expected-model loader, `prepare_replay_db`, crash-safe pending-alert recovery before cursor advance), `scripts/replay_demo.py`, `scripts/scheduler.py` (APScheduler; fixed per-tick thread-local SQLite connection), CLI `run-once`, `pipeline:`/`replay:` config, 10 pipeline tests; dry-run now marks `error='dry_run (not sent)'`; ran real replay + scheduler + resume evidence | `pytest`: 83 passed; real replay 09:43→09:50: 1 event + 1 dry-run alert at 09:47; scheduler 8 ticks log; resume run delivered alert after re-run; `reports/replay_demo.log`, `reports/scheduler_dry_run.log`, `reports/replay_resume.log` |
 
 ---
 

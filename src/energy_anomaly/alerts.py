@@ -27,6 +27,7 @@ DEFAULT_ADVICE = (
 )
 TELEGRAM_CAPTION_LIMIT = 1024
 DEFAULT_API_BASE = "https://api.telegram.org"
+DRY_RUN_ERROR = "dry_run (not sent)"  # alerts.error value for dry-run-handled rows
 
 
 def _naive_ts(value: Any) -> pd.Timestamp:
@@ -303,7 +304,8 @@ def deliver_alert(
     """Deliver one stored alert row and record the outcome in ``alerts.ok/error``.
 
     * ``alerting.dry_run: true`` (default) logs the exact payload + chart path and sends
-      nothing; the DB row is left untouched.
+      nothing; the row is marked ``ok = 0`` with ``error = 'dry_run (not sent)'`` so later
+      restarts do not re-handle it and a later live run does not send stale alerts.
     * Missing/failed Telegram credentials or API errors never raise: the row is marked
       ``ok = 0`` with a sanitised error and the pipeline keeps going.
     * An alert that is already ``ok = 1`` is not sent again (status ``already_sent``).
@@ -351,6 +353,13 @@ def deliver_alert(
             text,
             payload.get("chart_path"),
         )
+        # Record that this alert was handled in dry-run so restarts do not log it again
+        # and a later live run does not unexpectedly send old dry-run alerts.
+        with conn:
+            conn.execute(
+                "UPDATE alerts SET ok = 0, error = ? WHERE id = ?",
+                (DRY_RUN_ERROR, int(alert_id)),
+            )
         return {
             **base_result,
             "ok": False,

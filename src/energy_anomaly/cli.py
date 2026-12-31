@@ -58,6 +58,26 @@ def _cmd_ingest(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_run_once(args: argparse.Namespace) -> int:
+    import json
+
+    from energy_anomaly.pipeline import FixedClock, LiveClock, Pipeline
+    from energy_anomaly.store import connect, init_db
+
+    cfg = load_config(args.config)
+    db = _db_path_from_args(args)
+    init_db(db)
+    conn = connect(db)
+    try:
+        clock = FixedClock(args.now) if args.now else LiveClock()
+        pipe = Pipeline(conn, cfg, clock=clock, dry_run=args.dry_run)
+        stats = pipe.run_once()
+    finally:
+        conn.close()
+    print(json.dumps(stats, indent=2, default=str))
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="energy-anomaly",
@@ -80,6 +100,19 @@ def build_parser() -> argparse.ArgumentParser:
     p_ingest.add_argument("--db", help="Override data.db_path from config.")
     p_ingest.add_argument("--limit", type=int, default=None, help="Only ingest the first N rows (debug/resume tests).")
     p_ingest.set_defaults(func=_cmd_ingest)
+
+    p_run = sub.add_parser(
+        "run-once",
+        help="Process new readings up to the clock time (default: now UTC) through the pipeline.",
+    )
+    p_run.add_argument("--db", help="Override data.db_path from config.")
+    p_run.add_argument("--now", default=None, help="Fixed clock time (e.g. '2015-01-06 09:43') instead of wall clock.")
+    delivery = p_run.add_mutually_exclusive_group()
+    delivery.add_argument("--dry-run", dest="dry_run", action="store_true", default=None,
+                          help="Log alerts without sending (overrides config).")
+    delivery.add_argument("--live", dest="dry_run", action="store_false",
+                          help="Send real Telegram alerts (overrides config).")
+    p_run.set_defaults(func=_cmd_run_once)
 
     return parser
 

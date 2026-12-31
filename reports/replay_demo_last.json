@@ -1,0 +1,31 @@
+{
+  "db": "D:\\energy-usage-anomaly-detection\\data\\replay.db",
+  "window": [
+    "2015-01-06 09:46:00",
+    "2015-01-06 09:50:00"
+  ],
+  "minutes_replayed": 5,
+  "delivery_mode": "dry_run",
+  "cursor": "2015-01-06 09:50:00",
+  "events": [
+    {
+      "id": 1,
+      "onset_ts": "2015-01-06 09:46:00",
+      "resolved_ts": "2015-01-06 09:48:00",
+      "state": "RESOLVED",
+      "hits": 2,
+      "peak_ts": "2015-01-06 09:47:00",
+      "score": 132.3299082904734
+    }
+  ],
+  "alerts": [
+    {
+      "alert_id": 1,
+      "event_id": 1,
+      "ok": 0,
+      "error": "dry_run (not sent)",
+      "chart_path": "D:\\energy-usage-anomaly-detection\\artifacts\\charts\\event_1.png",
+      "text": "Unusual electricity surge detected\nTime: Tue 09:47 UTC\nUsage: 10.36 kW vs 0.23 kW expected (44.7\u00d7 the usual for this hour)\nOngoing: 2 min\nCheck whether high-power equipment is running unexpectedly (heater, water heater, pumps, etc.).\nEvent #1 | Dashboard: http://localhost:8501"
+    }
+  ]
+}
