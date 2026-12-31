@@ -162,6 +162,30 @@ def test_meta_roundtrip(conn):
     assert get_meta(conn, "detector") == {"alert_threshold": 6.0}
 
 
+def test_upsert_scores_is_idempotent_and_updates_existing(conn):
+    from energy_anomaly.store import upsert_scores
+
+    idx = pd.date_range("2024-01-01 00:00", periods=3, freq="1min")
+    frame = pd.DataFrame(
+        {
+            "actual_kw": [0.5, 0.6, np.nan],
+            "expected_kw": [0.4, 0.4, 0.4],
+            "spread_kw": [0.1, 0.1, 0.1],
+            "score": [1.0, 2.0, np.nan],
+        },
+        index=idx,
+    )
+    assert upsert_scores(conn, frame, "seasonal-profile-v1") == 2
+    assert table_counts(conn)["scores"] == 2
+    frame2 = frame.copy()
+    frame2.loc[idx[1], "score"] = 3.5
+    assert upsert_scores(conn, frame2, "gbm-v1") == 2
+    assert table_counts(conn)["scores"] == 2
+    row = conn.execute("SELECT * FROM scores WHERE ts = '2024-01-01 00:01:00'").fetchone()
+    assert row["score"] == pytest.approx(3.5)
+    assert row["model_version"] == "gbm-v1"
+
+
 def test_dq_summary_upsert(conn, tmp_path):
     dq = {
         "home": 1,

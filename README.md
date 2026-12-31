@@ -12,9 +12,9 @@ one explainable Telegram alert per surge to the building manager.
 
 ## Status
 
-M0–M4 done (scaffold, REFIT acquisition, 1-min cleaning, SQLite store, causal features +
-seasonal-profile baseline). Next up: M5 (residual scoring and threshold selection) — see
-`state.md` for the live table.
+M0–M5 done (scaffold, REFIT acquisition, 1-min cleaning, SQLite store, causal features +
+seasonal-profile baseline, residual scoring + provisional threshold tuning). Next up: M6
+(event lifecycle and alert payload) — see `state.md` for the live table.
 
 ## Quick start
 

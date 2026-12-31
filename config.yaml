@@ -42,9 +42,21 @@ profile:
 
 detector:
   persistence_readings: 2               # consecutive abnormal readings to confirm a surge
-  alert_threshold: null                 # set in M5
-  recovery_threshold: null              # set in M5 (< alert_threshold)
+  alert_threshold: null                 # set by scripts/tune_threshold.py (also stored in DB meta)
+  recovery_threshold: null              # set by tuning = alert_threshold * recovery_ratio
+  recovery_ratio: 0.5                   # hysteresis: re-arm when score < recovery_threshold
   detection_window_minutes: 5           # evaluation tolerance for "detected"
+
+tuning:
+  # Provisional parametric spikes used in M5 to choose an initial threshold.
+  # M10 replaces these with real appliance-profile replays; M11/M13 re-tune and freeze.
+  provisional_event_count: 60
+  magnitudes_kw: [1.5, 3.0, 5.0, 8.0]
+  durations_min: [3, 6, 12]
+  min_spacing_minutes: 30
+  seed: 42
+  report_json: "reports/threshold_tuning.json"
+  report_plot: "reports/threshold_tuning.png"
 
 evaluation:
   target_false_alarms_per_day: 1.0

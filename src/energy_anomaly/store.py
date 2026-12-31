@@ -206,6 +206,50 @@ def ingest_parquet(
     }
 
 
+def upsert_scores(conn: sqlite3.Connection, scores: pd.DataFrame, model_version: str) -> int:
+    """Write score rows (index = ts; columns actual_kw, expected_kw, spread_kw, score).
+
+    Upsert by timestamp: re-scoring the same minute replaces the previous row. Rows with
+    any missing value are skipped. Returns the number of rows written.
+    """
+    required = {"actual_kw", "expected_kw", "spread_kw", "score"}
+    missing = required - set(scores.columns)
+    if missing:
+        raise ValueError(f"scores frame is missing columns: {sorted(missing)}")
+    df = scores.dropna(subset=list(required))
+    if df.empty:
+        return 0
+    idx = pd.DatetimeIndex(df.index)
+    if idx.tz is not None:
+        idx = idx.tz_convert("UTC").tz_localize(None)
+    ts = idx.strftime("%Y-%m-%d %H:%M:%S").tolist()
+    rows = [
+        (t, float(a), float(e), float(s), float(sc), model_version)
+        for t, a, e, s, sc in zip(
+            ts,
+            df["actual_kw"].to_numpy(),
+            df["expected_kw"].to_numpy(),
+            df["spread_kw"].to_numpy(),
+            df["score"].to_numpy(),
+        )
+    ]
+    with conn:
+        conn.executemany(
+            """
+            INSERT INTO scores(ts, actual_kw, expected_kw, spread_kw, score, model_version)
+            VALUES(?, ?, ?, ?, ?, ?)
+            ON CONFLICT(ts) DO UPDATE SET
+                actual_kw = excluded.actual_kw,
+                expected_kw = excluded.expected_kw,
+                spread_kw = excluded.spread_kw,
+                score = excluded.score,
+                model_version = excluded.model_version
+            """,
+            rows,
+        )
+    return len(rows)
+
+
 def ingest_dq_json(conn: sqlite3.Connection, dq_path: str | Path) -> None:
     """Store the data-quality summary for a home (upsert by home number)."""
     stats = json.loads(Path(dq_path).read_text(encoding="utf-8"))

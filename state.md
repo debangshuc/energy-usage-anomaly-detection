@@ -5,9 +5,9 @@
 > This file is the single source of truth for **how much is done and what is left**.
 
 - **Last updated:** 2026-12-31
-- **Current milestone:** M5 — Residual scoring & threshold selection
-- **Overall progress:** 5 / 16 milestones done (M0–M4 done; M5 next)
-- **Next action:** start M5 — score `(actual − expected) / spread` (negative → never alert), threshold tuning on the tune slice to ≤ 1 false alarm/day, store chosen thresholds in `meta`, score/threshold unit tests
+- **Current milestone:** M6 — Event lifecycle (persistence, dedup, re-arm) & alert payload
+- **Overall progress:** 6 / 16 milestones done (M0–M5 done; M6 next)
+- **Next action:** start M6 — SQLite-backed event state machine IDLE → PENDING → ACTIVE → RESOLVED using `T_alert=83.49` / `T_recover=41.74` from meta, one alert+payload per event, chart snapshot, restart-safe lifecycle tests
 
 ---
 
@@ -57,7 +57,7 @@ Each milestone is one sprint (~150–200 agent requests). Dependencies are hard 
 | M2 | Cleaning, 1-min resampling & data-quality report | M1 | `done` |
 | M3 | SQLite store, schema & idempotent ingestion | M2 | `done` |
 | M4 | Features & seasonal-profile baseline | M3 | `done` |
-| M5 | Residual scoring & threshold selection | M4 | `todo` |
+| M5 | Residual scoring & threshold selection | M4 | `done` |
 | M6 | Event lifecycle (persistence, dedup, re-arm) & alert payload | M5 | `todo` |
 | M7 | Telegram delivery with chart snapshot & dry-run mode | M6 | `todo` |
 | M8 | Minute pipeline, scheduler & accelerated replay clock | M7 | `todo` |
@@ -162,14 +162,29 @@ provided both branches merge back before M13. Keep file ownership disjoint.
 
 ### M5 — Residual scoring & threshold selection
 **Goal:** normalized residual score and a threshold that spends the ≤1 false alarm/day budget.
-- Deliverables: `detector.py` scoring function, threshold tuning script, chosen threshold
-  + date written to `meta`, initial scoring results.
+- Deliverables: `src/energy_anomaly/detector.py` (`compute_scores`, `detect_triggers`,
+  `trigger_times`, `evaluate_triggers`, `tune_threshold`), `scripts/tune_threshold.py`,
+  `tests/test_detector.py`, `store.upsert_scores`, `reports/threshold_tuning.{json,png}`.
 - Gates:
-  - [ ] `score = (actual − expected) / slot_spread`; negative scores never alert
-  - [ ] Threshold selected on the tune slice as the best event recall with false alarms ≤ 1/day
-  - [ ] If budget is unreachable, the closest achievable point and its FA/day are documented
-  - [ ] Score/threshold unit tests (hand-computed cases, zero-spread, missing reading) pass
-  - [ ] Threshold + tuning evidence stored in `meta`/`reports/`
+  - [x] `score = (actual − expected) / spread`; missing → NaN; non-positive spread raises;
+        negative/zero scores never alert (`detect_triggers` requires score > 0) — tested
+  - [x] Threshold tuned on tune slice (2014-12-01 → 2015-02-01, 62.0 days, 87,695 valid
+        obs) against provisional parametric spikes (60 events): best recall at FA ≤ 1/day
+        → `T_alert = 83.49`, detected 10/60 (recall 16.7%), 61 FA = 0.984 FA/day (budget met)
+  - [x] Budget-unreachable path implemented + tested (`budget_met=false`, closest FA/day
+        point returned); with the full candidate grid a feasible point existed (higher
+        thresholds approach 0 alerts), so the provision applies to restricted grids
+  - [x] `pytest`: 48 passed (17 new detector tests: hand-computed scores, zero/negative
+        spread, NaN gaps, negative scores, persistence 2/3, strict 1-min grid, matching
+        within-K/overlap, tie-break, unreachable budget, no-event case)
+  - [x] Thresholds + date + tuning summary stored in `meta` (`detector.alert_threshold`,
+        `detector.recovery_threshold` = 41.7433 = 0.5×T, `detector.tuned_at`,
+        `detector.tuning`), `reports/threshold_tuning.json` (255 candidates + curve),
+        `reports/threshold_tuning.png`; observed tune-slice scores written to `scores`
+- **Risk to revisit:** provisional tuning gives low recall (16.7%) at the 1 FA/day budget
+  because 1-min household spikes score 40–290 against narrow profile spreads. M10 uses real
+  appliance-profile replays and M11–M12 re-tune with baselines + GBM; consider per-slot
+  thresholds or an absolute-residual term if final recall stays poor (log a decision then).
 
 ### M6 — Event lifecycle & alert payload
 **Goal:** glitch suppression, exactly one alert per event, clean re-arm, explanatory payload.
@@ -311,6 +326,7 @@ Resolve blockers here as they clear, with date + how. Never ask for Telegram cre
 | 2026-12-31 | — | Docs taken out of git (D36): `docs/` untracked + gitignored, kept local on disk; commit style switched to plain human-sounding messages (D37); README/AGENTS updated | `git rm -r --cached docs`; `.gitignore` |
 | 2026-12-31 | M3 | Added SQLite store (`store.py`): readings/scores/events/alerts/meta/dq_summary schema, integrity constraints (one open event, one alert per event), idempotent parquet ingest, DQ upsert, meta helpers; CLI `init-db` + `ingest`; built `data/energy.db` (gitignored) with 804,702 rows | `pytest`: 18 passed; `energy-anomaly ingest` twice → 804,702 inserted then 0; `tests/test_store.py` |
 | 2026-12-31 | M4 | Added causal features (`make_features`: calendar, lags, shifted rolling mean/std), `scorable_mask` cold-start rule, `SeasonalProfile` (median + fallback spread chain, thin-slot pooling, JSON artifact), `scripts/fit_profile.py`; added `profile:` config; fitted on fit slice (527,743 valid rows, 192/192 direct slots) and generated sanity week plot | `pytest`: 32 passed (14 new in `tests/test_features.py`); `artifacts/seasonal_profile.json`; `reports/profile_fit_summary.json`; `reports/profile_fit_week.png` |
+| 2026-12-31 | M5 | Added `detector.py` (normalised residual score, persistence triggers, trigger/event matching, threshold grid search), `store.upsert_scores`, `scripts/tune_threshold.py`, detector/store tests; tuned provisional threshold on tune slice with 60 parametric spikes; saved thresholds + evidence in SQLite meta, scores for 87,695 tune-slice minutes, tuning report + curve plot | `pytest`: 48 passed; `meta.detector.alert_threshold=83.49`, `recovery=41.7433`, recall 10/60, 0.984 FA/day (budget met); `reports/threshold_tuning.json/.png` |
 
 ---
 
