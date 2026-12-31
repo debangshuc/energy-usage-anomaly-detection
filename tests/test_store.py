@@ -1,0 +1,206 @@
+"""Tests for the SQLite store (M3 gates): schema, idempotent ingest, resume, integrity."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from energy_anomaly.config import REPO_ROOT
+from energy_anomaly.store import (
+    TABLES,
+    connect,
+    get_meta,
+    get_reading,
+    ingest_dq_json,
+    ingest_parquet,
+    init_db,
+    insert_readings,
+    latest_reading_ts,
+    set_meta,
+    table_counts,
+    ts_to_str,
+)
+
+
+@pytest.fixture()
+def db_path(tmp_path: Path) -> Path:
+    return tmp_path / "test.db"
+
+
+@pytest.fixture()
+def conn(db_path: Path):
+    init_db(db_path)
+    c = connect(db_path)
+    yield c
+    c.close()
+
+
+def _write_parquet(path: Path, n_valid: int = 30, gaps: int = 5) -> pd.DataFrame:
+    idx = pd.date_range("2024-01-01 00:00:00", periods=n_valid + gaps, freq="1min", name="ts")
+    agg = np.linspace(0.5, 1.0, n_valid + gaps).astype("float32")
+    if gaps > 0:
+        agg[-gaps:] = np.nan  # trailing long gap -> must be skipped
+    df = pd.DataFrame(
+        {
+            "aggregate_kw": agg,
+            "appliance1_kw": np.zeros(n_valid + gaps, dtype="float32"),
+            "interpolated": np.zeros(n_valid + gaps, dtype="int8"),
+        },
+        index=idx,
+    )
+    df.loc[idx[3], "interpolated"] = 1
+    df.to_parquet(path, engine="pyarrow")
+    return df
+
+
+def test_schema_tables_created(conn):
+    names = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    assert set(TABLES).issubset(names)
+    assert get_meta(conn, "schema_version") == 1
+    # idempotent init
+    init_db(conn.execute("PRAGMA database_list").fetchone()["file"])
+    assert table_counts(conn)["readings"] == 0
+
+
+def test_insert_readings_is_idempotent(conn):
+    rows = [("2024-01-01 00:00:00", 0.5, 0), ("2024-01-01 00:01:00", 0.7, 1)]
+    assert insert_readings(conn, rows) == 2
+    conn.commit()
+    assert insert_readings(conn, rows) == 0
+    conn.commit()
+    assert table_counts(conn)["readings"] == 2
+    row = get_reading(conn, "2024-01-01 00:01:00")
+    assert row["power_kw"] == pytest.approx(0.7)
+    assert row["interpolated"] == 1
+
+
+def test_ingest_parquet_twice_no_duplicates(conn, tmp_path):
+    pq = tmp_path / "house_1min.parquet"
+    df = _write_parquet(pq, n_valid=30, gaps=5)
+    first = ingest_parquet(conn, pq)
+    assert first == {"rows_in_file": 35, "valid_rows": 30, "inserted": 30, "already_present": 0}
+    second = ingest_parquet(conn, pq)
+    assert second["inserted"] == 0
+    assert second["already_present"] == 30
+    assert table_counts(conn)["readings"] == 30
+    # NaN rows are never stored
+    assert conn.execute("SELECT COUNT(*) FROM readings WHERE power_kw IS NULL").fetchone()[0] == 0
+    # timestamps are stored as exact naive-UTC strings
+    assert latest_reading_ts(conn) == df.index[29].strftime("%Y-%m-%d %H:%M:%S")
+
+
+def test_resume_after_interruption_picks_up_missing_rows(conn, tmp_path):
+    pq = tmp_path / "house_1min.parquet"
+    _write_parquet(pq, n_valid=40, gaps=0)
+    # simulate a crash after the first 13 rows
+    partial = ingest_parquet(conn, pq, limit=13)
+    assert partial["inserted"] == 13
+    resumed = ingest_parquet(conn, pq)
+    assert resumed["inserted"] == 27
+    assert resumed["already_present"] == 13
+    assert table_counts(conn)["readings"] == 40
+    # distinct timestamps, strictly ordered, no gaps in payload
+    assert conn.execute("SELECT COUNT(DISTINCT ts) FROM readings").fetchone()[0] == 40
+
+
+def test_ingest_does_not_store_second_alert_per_event(conn):
+    now = "2026-01-01T00:00:00Z"
+    with conn:
+        cur = conn.execute(
+            "INSERT INTO events(onset_ts, state, created_at, updated_at) VALUES(?, 'PENDING', ?, ?)",
+            ("2024-01-01 00:05:00", now, now),
+        )
+        event_id = cur.lastrowid
+        conn.execute(
+            "INSERT INTO alerts(event_id, created_at, channel, ok, payload) VALUES(?, ?, 'telegram', 0, '{}')",
+            (event_id, now),
+        )
+    with pytest.raises(sqlite3.IntegrityError):
+        with conn:
+            conn.execute(
+                "INSERT INTO alerts(event_id, created_at, channel, ok, payload) VALUES(?, ?, 'telegram', 0, '{}')",
+                (event_id, now),
+            )
+    assert table_counts(conn)["alerts"] == 1
+
+
+def test_only_one_open_event_allowed(conn):
+    now = "2026-01-01T00:00:00Z"
+    with conn:
+        conn.execute(
+            "INSERT INTO events(onset_ts, state, created_at, updated_at) VALUES('2024-01-01 00:05:00', 'ACTIVE', ?, ?)",
+            (now, now),
+        )
+    with pytest.raises(sqlite3.IntegrityError):
+        with conn:
+            conn.execute(
+                "INSERT INTO events(onset_ts, state, created_at, updated_at) VALUES('2024-01-01 01:05:00', 'PENDING', ?, ?)",
+                (now, now),
+            )
+    # resolving the first event frees the slot
+    with conn:
+        conn.execute("UPDATE events SET state = 'RESOLVED', resolved_ts = '2024-01-01 00:30:00' WHERE id = 1")
+        conn.execute(
+            "INSERT INTO events(onset_ts, state, created_at, updated_at) VALUES('2024-01-01 01:05:00', 'PENDING', ?, ?)",
+            (now, now),
+        )
+    assert table_counts(conn)["events"] == 2
+
+
+def test_meta_roundtrip(conn):
+    assert get_meta(conn, "missing", default="x") == "x"
+    with conn:
+        set_meta(conn, "detector", {"alert_threshold": 5.5, "note": "naïve"})
+    assert get_meta(conn, "detector") == {"alert_threshold": 5.5, "note": "naïve"}
+    with conn:
+        set_meta(conn, "detector", {"alert_threshold": 6.0})
+    assert get_meta(conn, "detector") == {"alert_threshold": 6.0}
+
+
+def test_dq_summary_upsert(conn, tmp_path):
+    dq = {
+        "home": 1,
+        "rows_1min": 920091,
+        "valid_minutes": 804702,
+        "missing_minutes": 115389,
+        "coverage_pct": 87.46,
+        "interpolated_minutes": 929,
+        "longest_gap_minutes": 59906,
+    }
+    dq_path = tmp_path / "house1_dq.json"
+    dq_path.write_text(json.dumps(dq), encoding="utf-8")
+    ingest_dq_json(conn, dq_path)
+    ingest_dq_json(conn, dq_path)  # upsert, not duplicate
+    row = conn.execute("SELECT * FROM dq_summary WHERE home = 1").fetchone()
+    assert row["coverage_pct"] == pytest.approx(87.46)
+    assert json.loads(row["payload"])["home"] == 1
+    assert table_counts(conn)["dq_summary"] == 1
+
+
+def test_ts_to_str_normalises_timezones():
+    assert ts_to_str("2024-01-01 00:05:00") == "2024-01-01 00:05:00"
+    assert ts_to_str("2024-01-01T01:05:00+01:00") == "2024-01-01 00:05:00"
+    assert ts_to_str(pd.Timestamp("2024-01-01 00:05:00", tz="UTC")) == "2024-01-01 00:05:00"
+
+
+def test_real_house1_parquet_ingests_all_valid_rows(db_path):
+    """Integration check against the tracked primary-home dataset (M3 signal)."""
+    parquet = REPO_ROOT / "data" / "refit_1min" / "house1_1min.parquet"
+    if not parquet.exists():
+        pytest.skip("tracked REFIT parquet not present")
+    init_db(db_path)
+    conn = connect(db_path)
+    try:
+        first = ingest_parquet(conn, parquet)
+        assert first["valid_rows"] == 804_702
+        assert first["inserted"] == 804_702
+        second = ingest_parquet(conn, parquet)
+        assert second["inserted"] == 0
+        assert table_counts(conn)["readings"] == 804_702
+    finally:
+        conn.close()

@@ -5,9 +5,9 @@
 > This file is the single source of truth for **how much is done and what is left**.
 
 - **Last updated:** 2026-12-31
-- **Current milestone:** M3 — SQLite store, schema & idempotent ingestion
-- **Overall progress:** 3 / 16 milestones done (M0, M1, M2 done; M3 next)
-- **Next action:** start M3 — create SQLite schema (`readings`, `scores`, `events`, `alerts`, `meta`), idempotent ingestion from `data/refit_1min/house1_1min.parquet`, store tests
+- **Current milestone:** M4 — Features & seasonal-profile baseline
+- **Overall progress:** 4 / 16 milestones done (M0–M3 done; M4 next)
+- **Next action:** start M4 — calendar/lag features and robust time-of-day × weekday slot profile (median + MAD/IQR), fit on fit slice only, cold-start rule, leakage tests, `reports/` sanity plot
 
 ---
 
@@ -55,7 +55,7 @@ Each milestone is one sprint (~150–200 agent requests). Dependencies are hard 
 | M0 | Repo scaffold & agent onboarding | — | `done` |
 | M1 | REFIT data acquisition & home selection | M0 | `done` |
 | M2 | Cleaning, 1-min resampling & data-quality report | M1 | `done` |
-| M3 | SQLite store, schema & idempotent ingestion | M2 | `todo` |
+| M3 | SQLite store, schema & idempotent ingestion | M2 | `done` |
 | M4 | Features & seasonal-profile baseline | M3 | `todo` |
 | M5 | Residual scoring & threshold selection | M4 | `todo` |
 | M6 | Event lifecycle (persistence, dedup, re-arm) & alert payload | M5 | `todo` |
@@ -121,13 +121,21 @@ provided both branches merge back before M13. Keep file ownership disjoint.
 
 ### M3 — SQLite store, schema & idempotent ingestion
 **Goal:** one SQLite DB holds readings, scores, events, alerts, meta.
-- Deliverables: schema creation/migration script, `store.py`, ingestion command, store tests.
+- Deliverables: `src/energy_anomaly/store.py` (schema + queries + ingest), CLI commands
+  `energy-anomaly init-db` and `energy-anomaly ingest [--home N] [--db PATH] [--limit N]`,
+  `tests/test_store.py`.
 - Gates:
-  - [ ] Tables for `readings`, `scores`, `events`, `alerts`, `meta` (+ DQ summary) created
-  - [ ] Ingesting the same file twice creates no duplicate rows
-  - [ ] Pipeline resume after restart works (missing timestamps are picked up, no re-send)
-  - [ ] DB path configurable; DB file gitignored
-  - [ ] Tests for idempotency and resume pass
+  - [x] Tables created via `init_db`/`init-db`: `readings`, `scores`, `events`, `alerts`, `meta`,
+        `dq_summary` + `schema_version` in meta (idempotent `CREATE IF NOT EXISTS`)
+  - [x] Ingesting same parquet twice creates no duplicates: CLI run 1 `inserted=804702`,
+        run 2 `inserted=0 already_present=804702 rows=804702`
+  - [x] Resume after interruption picks up missing rows without duplicates: test simulates
+        partial ingest (13) then full ingest → inserted=27, total=40. No re-send guaranteed by
+        schema: `UNIQUE(event_id)` on `alerts` + at most one open event (partial unique index)
+  - [x] DB path configurable (`config.yaml data.db_path` + `--db`); `data/*.db`,
+        `*.db-wal`, `*.db-shm` gitignored (verified `git check-ignore`)
+  - [x] `pytest`: 18 passed (store schema, idempotency, resume, alert uniqueness, single open
+        event, meta, DQ upsert, tz normalisation, real 804,702-row House 1 ingest)
 
 ### M4 — Features & seasonal-profile baseline
 **Goal:** calendar/lag features and a robust time-of-day × weekday expected-usage profile.
@@ -289,6 +297,8 @@ Resolve blockers here as they clear, with date + how. Never ask for Telegram cre
 | 2026-12-31 | M0 | Scaffold: `pyproject.toml`, pinned `requirements.txt`, `src/energy_anomaly` (CLI + config), `config.yaml`, `.env.example`, `.gitignore` rules, smoke tests; venv installed on Python 3.15.3 | `pytest` → 3 passed; `energy-anomaly --help` exit 0; `requirements.txt` |
 | 2026-12-31 | M1 | Downloaded + MD5-verified REFIT Houses 1, 2, 5 from Zenodo (`scripts/fetch_refit.py`), saved upstream readme; chose primary 1 / holdout 2,5; wrote data card (units, coverage, appliance map, split) | MD5s match Zenodo; `docs/data-card.md`; `data/refit_1min/MANIFEST.json` |
 | 2026-12-31 | M2 | Implemented `data.py` (1-min mean kW, strict grid, gap policy, DQ stats) + build script; built tracked parquet `house{1,2,5}_1min.parquet` (8.3/7.0/10.4 MB) + dq json + manifest; fixed long-gap interpolation bug; added `tests/test_data.py`; set chronological split in config (fit→2014-12-01, tune→2015-02-01, holdout after) | `pytest`: 8 passed; parquet files in `data/refit_1min/`; `docs/data-card.md` |
+| 2026-12-31 | — | Docs taken out of git (D36): `docs/` untracked + gitignored, kept local on disk; commit style switched to plain human-sounding messages (D37); README/AGENTS updated | `git rm -r --cached docs`; `.gitignore` |
+| 2026-12-31 | M3 | Added SQLite store (`store.py`): readings/scores/events/alerts/meta/dq_summary schema, integrity constraints (one open event, one alert per event), idempotent parquet ingest, DQ upsert, meta helpers; CLI `init-db` + `ingest`; built `data/energy.db` (gitignored) with 804,702 rows | `pytest`: 18 passed; `energy-anomaly ingest` twice → 804,702 inserted then 0; `tests/test_store.py` |
 
 ---
 
@@ -296,12 +306,9 @@ Resolve blockers here as they clear, with date + how. Never ask for Telegram cre
 
 | Path | Purpose |
 |---|---|
-| `state.md` | **Read first.** Status, milestones, gates, blockers, log |
-| `AGENTS.md` | Short agent instruction stub pointing here |
-| `docs/spec.md` | Full specification (scope, data, model, alerts, evaluation, architecture, UI, conventions) |
-| `docs/decisions.md` | Locked decisions D01–D30 with rationale |
-| `docs/data-card.md` | Created in M1: dataset facts, homes, units, coverage |
-| `docs/demo-runbook.md` | Created in M15 |
+| `state.md` | **Read first.** Status, milestones, gates, blockers, log (tracked) |
+| `AGENTS.md` | Short agent instruction stub pointing here (tracked) |
+| `docs/` | **Local-only, gitignored** (user request 2026-12-31 — never commit): `docs/spec.md` (full spec), `docs/decisions.md` (locked decisions D01–D35), `docs/data-card.md` (REFIT facts), `docs/demo-runbook.md` (created in M15) |
 | `config.yaml` | Thresholds, paths, splits (created in M0) |
 | `src/energy_anomaly/` | Package source |
 | `scripts/` | One-shot tools: fetch/inject/evaluate/replay |

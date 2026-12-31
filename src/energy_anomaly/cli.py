@@ -7,8 +7,55 @@ from __future__ import annotations
 
 import argparse
 import sys
+from pathlib import Path
 
 from energy_anomaly import __version__
+from energy_anomaly.config import load_config, resolve_path
+
+
+def _db_path_from_args(args: argparse.Namespace) -> Path:
+    if getattr(args, "db", None):
+        return Path(args.db)
+    cfg = load_config(args.config)
+    return resolve_path(cfg["data"]["db_path"])
+
+
+def _cmd_init_db(args: argparse.Namespace) -> int:
+    from energy_anomaly.store import init_db
+
+    path = init_db(_db_path_from_args(args))
+    print(f"initialized database: {path}")
+    return 0
+
+
+def _cmd_ingest(args: argparse.Namespace) -> int:
+    from energy_anomaly.store import connect, init_db, ingest_dq_json, ingest_parquet, set_meta, table_counts, utc_now_iso
+
+    cfg = load_config(args.config)
+    home = int(args.home if args.home is not None else cfg["data"]["primary_home"])
+    db = _db_path_from_args(args)
+    data_dir = resolve_path(cfg["data"]["tracked_1min_dir"])
+    parquet_path = data_dir / f"house{home}_1min.parquet"
+    dq_path = data_dir / f"house{home}_dq.json"
+
+    init_db(db)
+    conn = connect(db)
+    try:
+        stats = ingest_parquet(conn, parquet_path, limit=args.limit)
+        if dq_path.exists():
+            ingest_dq_json(conn, dq_path)
+        with conn:
+            set_meta(conn, "primary_home", home)
+            set_meta(conn, "data_source", parquet_path.name)
+            set_meta(conn, "last_ingest", {"at": utc_now_iso(), "home": home, **stats})
+        counts = table_counts(conn)
+    finally:
+        conn.close()
+    print(
+        f"ingested house {home}: valid={stats['valid_rows']} inserted={stats['inserted']} "
+        f"already_present={stats['already_present']} | rows in db: {counts['readings']}"
+    )
+    return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -22,13 +69,28 @@ def build_parser() -> argparse.ArgumentParser:
         default="config.yaml",
         help="Path to config.yaml (default: config.yaml)",
     )
+    sub = parser.add_subparsers(dest="command", metavar="<command>")
+
+    p_init = sub.add_parser("init-db", help="Create the SQLite schema (idempotent).")
+    p_init.add_argument("--db", help="Override data.db_path from config.")
+    p_init.set_defaults(func=_cmd_init_db)
+
+    p_ingest = sub.add_parser("ingest", help="Ingest the primary home's 1-min readings into SQLite.")
+    p_ingest.add_argument("--home", type=int, default=None, help="REFIT home number (default: config primary_home).")
+    p_ingest.add_argument("--db", help="Override data.db_path from config.")
+    p_ingest.add_argument("--limit", type=int, default=None, help="Only ingest the first N rows (debug/resume tests).")
+    p_ingest.set_defaults(func=_cmd_ingest)
+
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
-    parser.parse_args(argv)
-    return 0
+    args = parser.parse_args(argv)
+    if not hasattr(args, "func"):
+        parser.print_help()
+        return 0
+    return int(args.func(args))
 
 
 if __name__ == "__main__":
