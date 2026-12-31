@@ -7,14 +7,13 @@ one explainable Telegram alert per surge to the building manager.
 
 1. **[`state.md`](state.md)** — project status, milestones, verification gates, blockers.
    Read this first; it tells you what is done and what is left.
-2. [`docs/spec.md`](docs/spec.md) — full specification (data, model, alerts, evaluation,
-   architecture, UI, conventions).
-3. [`docs/decisions.md`](docs/decisions.md) — locked decisions and rationale.
+2. Working notes (`docs/spec.md`, `docs/decisions.md`, `docs/data-card.md`) live locally
+   under `docs/` and are intentionally **not tracked** in git.
 
 ## Status
 
-M0–M2 done (scaffold, REFIT acquisition, 1-min cleaning). Current milestone: M3
-(SQLite store) — see `state.md` for the live table.
+M0–M3 done (scaffold, REFIT acquisition, 1-min cleaning, SQLite store). Next up: M4
+(expected-usage features and seasonal baseline) — see `state.md` for the live table.
 
 ## Quick start
 

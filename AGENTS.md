@@ -17,3 +17,8 @@ Rules in short:
   `data/refit_1min/*.parquet` is intentionally tracked (decision D33).
 - Do not ask the user for Telegram credentials before milestone M7 (decision D34).
 - Stay inside `docs/spec.md` scope. UI stays minimal and light — no neon, gradients, or glows.
+- `docs/` is **local-only**: it is gitignored and never committed. Keep working notes there
+  on disk, but don't add them back to git.
+- Commit messages should read like a human wrote them: plain, specific subject in the
+  imperative mood (e.g. `Add SQLite store for readings, events and alerts`), no milestone
+  prefixes; mention the milestone in the body if useful.

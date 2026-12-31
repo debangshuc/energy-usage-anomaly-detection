@@ -236,3 +236,9 @@ data/*.db-journal
 artifacts/
 reports/_scratch/
 .DS_Store
+data/*.db-wal
+data/*.db-shm
+*.db-wal
+*.db-shm
+# Local-only working notes (spec, decisions, data card): kept on disk, never committed
+docs/
