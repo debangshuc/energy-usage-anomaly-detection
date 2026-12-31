@@ -5,9 +5,9 @@
 > This file is the single source of truth for **how much is done and what is left**.
 
 - **Last updated:** 2026-12-31
-- **Current milestone:** M6 — Event lifecycle (persistence, dedup, re-arm) & alert payload
-- **Overall progress:** 6 / 16 milestones done (M0–M5 done; M6 next)
-- **Next action:** start M6 — SQLite-backed event state machine IDLE → PENDING → ACTIVE → RESOLVED using `T_alert=83.49` / `T_recover=41.74` from meta, one alert+payload per event, chart snapshot, restart-safe lifecycle tests
+- **Current milestone:** M7 — Telegram delivery with chart snapshot & dry-run mode
+- **Overall progress:** 7 / 16 milestones done (M0–M6 done; M7 next)
+- **Next action:** start M7 — `alerts.py` sender (Telegram Bot API via `requests`, token/chat id from `.env`), retry + error logging into `alerts.ok/error`, dry-run mode (default), mocked tests. **Ask the user for bot token + chat ID at the start of M7 (blocker B2, decision D34).**
 
 ---
 
@@ -58,7 +58,7 @@ Each milestone is one sprint (~150–200 agent requests). Dependencies are hard 
 | M3 | SQLite store, schema & idempotent ingestion | M2 | `done` |
 | M4 | Features & seasonal-profile baseline | M3 | `done` |
 | M5 | Residual scoring & threshold selection | M4 | `done` |
-| M6 | Event lifecycle (persistence, dedup, re-arm) & alert payload | M5 | `todo` |
+| M6 | Event lifecycle (persistence, dedup, re-arm) & alert payload | M5 | `done` |
 | M7 | Telegram delivery with chart snapshot & dry-run mode | M6 | `todo` |
 | M8 | Minute pipeline, scheduler & accelerated replay clock | M7 | `todo` |
 | M9 | Minimal Streamlit dashboard | M8 (needs M3) | `todo` |
@@ -188,16 +188,27 @@ provided both branches merge back before M13. Keep file ownership disjoint.
 
 ### M6 — Event lifecycle & alert payload
 **Goal:** glitch suppression, exactly one alert per event, clean re-arm, explanatory payload.
-- Deliverables: event state machine in `detector.py`/`alerts.py`, payload builder +
-  chart-snapshot generator, lifecycle tests.
+- Deliverables: `EventEngine` state machine in `detector.py`, `alerts.py` payload builder +
+  message formatter + chart renderer, `events.hits` schema v2 migration, tests in
+  `tests/test_lifecycle.py` (+ migration test in `tests/test_store.py`).
 - Gates:
-  - [ ] Single anomalous reading → no alert; 2 consecutive → one ACTIVE event + alert
-  - [ ] Continued anomaly sends no further alerts; recovery re-arms; a later surge alerts again
-  - [ ] Hysteresis: recovery requires score < recovery threshold (lower than alert threshold)
-  - [ ] Payload contains: timestamp, actual vs expected kW, ×-usual multiplier, duration,
-        one-line advice, link/placeholder to dashboard, chart PNG path
-  - [ ] Event state persists in SQLite and survives process restart
-  - [ ] All lifecycle tests pass
+  - [x] Single anomalous reading → PENDING (no alert); next reading normal or between
+        thresholds → PENDING deleted silently (`cancelled_pending`); 2 consecutive
+        alert-level readings → ACTIVE + exactly one alert row (`ok=0`, `channel=telegram`)
+  - [x] Continued anomaly: no further alerts, peak tracked; recovery below `T_recover`
+        resolves + re-arms; later surge creates a new event and a second alert (tested)
+  - [x] Hysteresis: thresholds 10 / 5 — score 7 while ACTIVE stays ACTIVE (no alert, no
+        resolve); 4.9 resolves; PENDING cancels at 7; invalid `recovery >= alert` rejected
+  - [x] Payload + text contain: timestamp (`Mon 03:01 UTC` / `Tue 09:47 UTC`), actual vs
+        expected kW, ×-usual multiplier (or near-zero note), duration (`Ongoing: 2 min`),
+        one-line advice, dashboard link, chart PNG path; real-data smoke over 3 tune days
+        (2015-01-05→08) produced 2 RESOLVED events + 2 alerts with charts
+        `artifacts/charts/event_1.png`, `event_2.png` (alert #1: 10.36 kW vs 0.23 kW,
+        44.7× usual)
+  - [x] State persists in SQLite and survives restart: tests reopen connection mid-PENDING
+        and mid-ACTIVE; open event resumes, no duplicate alert; reprocessing same/older ts
+        is `skipped`; `events.last_processed_ts` guards replays
+  - [x] `pytest`: 59 passed (10 new lifecycle tests + schema v2 migration test)
 
 ### M7 — Telegram delivery with chart snapshot & dry-run mode
 **Goal:** real Telegram alerts when credentials exist; safe logged dry-run otherwise.
@@ -327,6 +338,7 @@ Resolve blockers here as they clear, with date + how. Never ask for Telegram cre
 | 2026-12-31 | M3 | Added SQLite store (`store.py`): readings/scores/events/alerts/meta/dq_summary schema, integrity constraints (one open event, one alert per event), idempotent parquet ingest, DQ upsert, meta helpers; CLI `init-db` + `ingest`; built `data/energy.db` (gitignored) with 804,702 rows | `pytest`: 18 passed; `energy-anomaly ingest` twice → 804,702 inserted then 0; `tests/test_store.py` |
 | 2026-12-31 | M4 | Added causal features (`make_features`: calendar, lags, shifted rolling mean/std), `scorable_mask` cold-start rule, `SeasonalProfile` (median + fallback spread chain, thin-slot pooling, JSON artifact), `scripts/fit_profile.py`; added `profile:` config; fitted on fit slice (527,743 valid rows, 192/192 direct slots) and generated sanity week plot | `pytest`: 32 passed (14 new in `tests/test_features.py`); `artifacts/seasonal_profile.json`; `reports/profile_fit_summary.json`; `reports/profile_fit_week.png` |
 | 2026-12-31 | M5 | Added `detector.py` (normalised residual score, persistence triggers, trigger/event matching, threshold grid search), `store.upsert_scores`, `scripts/tune_threshold.py`, detector/store tests; tuned provisional threshold on tune slice with 60 parametric spikes; saved thresholds + evidence in SQLite meta, scores for 87,695 tune-slice minutes, tuning report + curve plot | `pytest`: 48 passed; `meta.detector.alert_threshold=83.49`, `recovery=41.7433`, recall 10/60, 0.984 FA/day (budget met); `reports/threshold_tuning.json/.png` |
+| 2026-12-31 | M6 | Added `EventEngine` (PENDING/ACTIVE/RESOLVED state machine with hits, hysteresis, one alert/event, restart-safe `last_processed_ts` guard), `alerts.py` (payload, text formatter, chart snapshot), schema v2 (`events.hits` + migration), alerting config, lifecycle tests; smoke-ran 3 tune days through the engine | `pytest`: 59 passed; smoke: 2 events + 2 alerts + charts for 2015-01-05→08; `tests/test_lifecycle.py` |
 
 ---
 

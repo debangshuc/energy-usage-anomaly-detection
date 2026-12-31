@@ -25,13 +25,21 @@ An injected event with window [onset, end] is *detected* if a trigger falls in
 
 from __future__ import annotations
 
+import json
+import sqlite3
+from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
 import numpy as np
 import pandas as pd
 
+from energy_anomaly import alerts as alerts_mod
+from energy_anomaly.config import load_config, resolve_path
+from energy_anomaly.store import get_meta, set_meta, ts_to_str, utc_now_iso
+
 DEFAULT_PERSISTENCE = 2
 DEFAULT_WINDOW_MINUTES = 5
+LAST_PROCESSED_KEY = "events.last_processed_ts"
 
 
 # ----------------------------------------------------------------------- scoring
@@ -257,3 +265,336 @@ def tune_threshold(
         "window_minutes": int(window_minutes),
         "candidates": rows,
     }
+
+
+# ------------------------------------------------------ event state machine (M6)
+
+
+def _finite(value: Any) -> bool:
+    return value is not None and bool(np.isfinite(float(value)))
+
+
+class EventEngine:
+    """SQLite-backed surge event state machine.
+
+        IDLE --score >= T_alert--> PENDING --next reading >= T_alert--> ACTIVE (one alert)
+          ^                            |
+          +------ reading < T_alert <--+   (silent: PENDING row deleted)
+                                                                       |
+        (new reading can start a new event) <-- RESOLVED <-- score < T_recover
+
+    * PENDING counts consecutive alert-level readings in ``events.hits``; it is confirmed
+      when ``hits >= persistence`` (default 2). Only ACTIVE creates an alert row.
+    * While ACTIVE, no further alerts are created; the peak reading is tracked. A finite
+      reading below ``recovery_threshold`` resolves the event and re-arms the machine.
+    * A missing reading (NaN score) breaks a PENDING run (cancels it) and, while ACTIVE, is
+      ignored (the event stays open until a valid low reading is seen).
+    * Every state change is written in one SQLite transaction; a restarted process resumes
+      from the open event row and ``meta['events.last_processed_ts']``. Reprocessing an
+      already-processed timestamp (or anything older) is a no-op ("skipped").
+    * Alert rows are inserted with ``ok = 0`` and the full payload + chart path; Telegram
+      delivery (M7) updates ``ok``/``error`` later.
+    """
+
+    def __init__(
+        self,
+        conn: sqlite3.Connection,
+        alert_threshold: float,
+        recovery_threshold: float,
+        *,
+        persistence: int = DEFAULT_PERSISTENCE,
+        dashboard_url: str = "http://localhost:8501",
+        advice_line: str | None = None,
+        channel: str = "telegram",
+        chart_dir: str | Path = "artifacts/charts",
+        chart_lookback_minutes: int = 30,
+        make_chart: bool = True,
+    ) -> None:
+        self.conn = conn
+        self.alert_threshold = float(alert_threshold)
+        self.recovery_threshold = float(recovery_threshold)
+        if self.alert_threshold <= 0:
+            raise ValueError("alert_threshold must be > 0")
+        if self.recovery_threshold <= 0:
+            raise ValueError("recovery_threshold must be > 0")
+        if self.recovery_threshold >= self.alert_threshold:
+            raise ValueError("recovery_threshold must be < alert_threshold (hysteresis)")
+        if int(persistence) < 1:
+            raise ValueError("persistence must be >= 1")
+        self.persistence = int(persistence)
+        self.dashboard_url = dashboard_url
+        self.advice_line = advice_line or alerts_mod.DEFAULT_ADVICE
+        self.channel = channel
+        self.chart_dir = Path(chart_dir)
+        self.chart_lookback_minutes = int(chart_lookback_minutes)
+        self.make_chart = bool(make_chart)
+
+    @classmethod
+    def from_config(cls, conn: sqlite3.Connection, cfg: Mapping[str, Any] | None = None) -> "EventEngine":
+        cfg = cfg or load_config()
+        alert = get_meta(conn, "detector.alert_threshold", cfg["detector"].get("alert_threshold"))
+        recovery = get_meta(conn, "detector.recovery_threshold", cfg["detector"].get("recovery_threshold"))
+        if alert is None or recovery is None:
+            raise RuntimeError("detector thresholds missing: run scripts/tune_threshold.py first")
+        a = cfg["alerting"]
+        return cls(
+            conn,
+            float(alert),
+            float(recovery),
+            persistence=int(cfg["detector"]["persistence_readings"]),
+            dashboard_url=str(a.get("dashboard_url", "http://localhost:8501")),
+            advice_line=a.get("advice_line"),
+            channel=str(a.get("channel", "telegram")),
+            chart_dir=resolve_path(a.get("chart_dir", "artifacts/charts")),
+            chart_lookback_minutes=int(a.get("chart_lookback_minutes", 30)),
+        )
+
+    # -- queries -------------------------------------------------------------
+    def open_event(self) -> sqlite3.Row | None:
+        return self.conn.execute(
+            "SELECT * FROM events WHERE state IN ('PENDING', 'ACTIVE') LIMIT 1"
+        ).fetchone()
+
+    # -- internals -----------------------------------------------------------
+    def _insert_event(
+        self,
+        state: str,
+        hits: int,
+        onset: pd.Timestamp,
+        reading_ts: pd.Timestamp,
+        actual_kw: float,
+        expected_kw: float,
+        score: float,
+        now: str,
+    ) -> int:
+        mult = alerts_mod.multiplier_of(actual_kw, expected_kw)
+        cur = self.conn.execute(
+            """
+            INSERT INTO events(onset_ts, state, hits, peak_ts, peak_kw, expected_kw, score,
+                               multiplier, created_at, updated_at)
+            VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                ts_to_str(onset),
+                state,
+                int(hits),
+                ts_to_str(reading_ts),
+                float(actual_kw),
+                float(expected_kw),
+                float(score),
+                mult,
+                now,
+                now,
+            ),
+        )
+        return int(cur.lastrowid)
+
+    def _update_peak(
+        self,
+        event_id: int,
+        hits: int,
+        reading_ts: pd.Timestamp,
+        actual_kw: float,
+        expected_kw: float,
+        score: float,
+        now: str,
+        new_state: str | None = None,
+    ) -> None:
+        mult = alerts_mod.multiplier_of(actual_kw, expected_kw)
+        if new_state is None:
+            self.conn.execute(
+                """
+                UPDATE events SET hits = ?, peak_ts = ?, peak_kw = ?, expected_kw = ?,
+                                  score = ?, multiplier = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (int(hits), ts_to_str(reading_ts), float(actual_kw), float(expected_kw), float(score), mult, now, event_id),
+            )
+        else:
+            self.conn.execute(
+                """
+                UPDATE events SET state = ?, hits = ?, peak_ts = ?, peak_kw = ?,
+                                  expected_kw = ?, score = ?, multiplier = ?, updated_at = ?
+                WHERE id = ?
+                """,
+                (new_state, int(hits), ts_to_str(reading_ts), float(actual_kw), float(expected_kw), float(score), mult, now, event_id),
+            )
+
+    def _chart_frame(
+        self,
+        reading_ts: pd.Timestamp,
+        actual_kw: float,
+        expected_kw: float,
+        spread_kw: float,
+        score: float,
+    ) -> pd.DataFrame:
+        start = reading_ts - pd.Timedelta(minutes=self.chart_lookback_minutes)
+        rows = self.conn.execute(
+            """
+            SELECT r.ts AS ts, r.power_kw AS actual_kw, s.expected_kw AS expected_kw,
+                   s.spread_kw AS spread_kw, s.score AS score
+            FROM readings r LEFT JOIN scores s ON s.ts = r.ts
+            WHERE r.ts >= ? AND r.ts <= ?
+            ORDER BY r.ts
+            """,
+            (ts_to_str(start), ts_to_str(reading_ts)),
+        ).fetchall()
+        df = pd.DataFrame([dict(r) for r in rows])
+        if df.empty:
+            df = pd.DataFrame(columns=["ts", "actual_kw", "expected_kw", "spread_kw", "score"])
+        df["ts"] = pd.to_datetime(df["ts"])
+        df = df.set_index("ts").sort_index()
+        if df.index.tz is not None:
+            df.index = df.index.tz_convert("UTC").tz_localize(None)
+        # make sure the confirmation reading is present even if the caller has not yet
+        # written it to the readings/scores tables
+        df.loc[reading_ts, ["actual_kw", "expected_kw", "spread_kw", "score"]] = [
+            float(actual_kw),
+            float(expected_kw),
+            float(spread_kw),
+            float(score),
+        ]
+        return df
+
+    def _create_alert(
+        self,
+        event_id: int,
+        onset: pd.Timestamp,
+        reading_ts: pd.Timestamp,
+        actual_kw: float,
+        expected_kw: float,
+        spread_kw: float,
+        score: float,
+        now: str,
+    ) -> tuple[int, dict[str, Any]]:
+        payload = alerts_mod.build_event_payload(
+            event_id=event_id,
+            onset_ts=onset,
+            ts=reading_ts,
+            actual_kw=actual_kw,
+            expected_kw=expected_kw,
+            spread_kw=spread_kw,
+            score=score,
+            advice_line=self.advice_line,
+            dashboard_url=self.dashboard_url,
+            chart_path=None,
+        )
+        chart_path: str | None = None
+        chart_error: str | None = None
+        if self.make_chart:
+            try:
+                frame = self._chart_frame(reading_ts, actual_kw, expected_kw, spread_kw, score)
+                out = self.chart_dir / f"event_{event_id}.png"
+                chart_path = str(alerts_mod.render_chart_snapshot(frame, payload, out))
+                payload["chart_path"] = chart_path
+            except Exception as exc:  # a plotting failure must not lose the alert
+                chart_error = f"{type(exc).__name__}: {exc}"
+                payload["chart_error"] = chart_error
+        payload["text"] = alerts_mod.format_event_message(payload)
+        cur = self.conn.execute(
+            "INSERT INTO alerts(event_id, created_at, channel, ok, payload) VALUES(?, ?, ?, 0, ?)",
+            (event_id, now, self.channel, json.dumps(payload)),
+        )
+        return int(cur.lastrowid), payload
+
+    # -- main entry point ----------------------------------------------------
+    def process(
+        self,
+        ts: Any,
+        actual_kw: float,
+        expected_kw: float,
+        spread_kw: float,
+        score: float,
+    ) -> dict[str, Any]:
+        """Advance the state machine by one 1-minute reading; returns what happened."""
+        t = pd.Timestamp(ts)
+        if t.tzinfo is not None:
+            t = t.tz_convert("UTC").tz_localize(None)
+        ts_s = ts_to_str(t)
+        score_f = float(score) if _finite(score) else float("nan")
+        alert_hit = bool(_finite(score_f) and score_f > 0 and score_f >= self.alert_threshold)
+        recovered = bool(_finite(score_f) and score_f < self.recovery_threshold)
+        now = utc_now_iso()
+
+        with self.conn:
+            last = get_meta(self.conn, LAST_PROCESSED_KEY)
+            open_ev = self.open_event()
+            current_state = open_ev["state"] if open_ev is not None else None
+            current_id = int(open_ev["id"]) if open_ev is not None else None
+
+            if last is not None and ts_s <= str(last):
+                return {
+                    "ts": ts_s,
+                    "action": "skipped",
+                    "state": current_state,
+                    "event_id": current_id,
+                    "alert_id": None,
+                }
+
+            action: str
+            event_id: int | None = current_id
+            alert_id: int | None = None
+            state_after: str | None = current_state
+
+            if open_ev is None:
+                if alert_hit:
+                    if self.persistence <= 1:
+                        event_id = self._insert_event("ACTIVE", 1, t, t, actual_kw, expected_kw, score_f, now)
+                        alert_id, _ = self._create_alert(event_id, t, t, actual_kw, expected_kw, spread_kw, score_f, now)
+                        action, state_after = "activated", "ACTIVE"
+                    else:
+                        event_id = self._insert_event("PENDING", 1, t, t, actual_kw, expected_kw, score_f, now)
+                        action, state_after = "pending", "PENDING"
+                else:
+                    action, state_after = "none", None
+            elif open_ev["state"] == "PENDING":
+                eid = int(open_ev["id"])
+                if alert_hit:
+                    hits = int(open_ev["hits"]) + 1
+                    if hits >= self.persistence:
+                        if open_ev["score"] is None or score_f > float(open_ev["score"]):
+                            self._update_peak(eid, hits, t, actual_kw, expected_kw, score_f, now, new_state="ACTIVE")
+                        else:
+                            self.conn.execute(
+                                "UPDATE events SET state = 'ACTIVE', hits = ?, updated_at = ? WHERE id = ?",
+                                (hits, now, eid),
+                            )
+                        alert_id, _ = self._create_alert(
+                            eid, pd.Timestamp(open_ev["onset_ts"]), t, actual_kw, expected_kw, spread_kw, score_f, now
+                        )
+                        action, state_after, event_id = "activated", "ACTIVE", eid
+                    else:
+                        if open_ev["score"] is None or score_f > float(open_ev["score"]):
+                            self._update_peak(eid, hits, t, actual_kw, expected_kw, score_f, now)
+                        else:
+                            self.conn.execute(
+                                "UPDATE events SET hits = ?, updated_at = ? WHERE id = ?", (hits, now, eid)
+                            )
+                        action, state_after, event_id = "pending_hit", "PENDING", eid
+                else:
+                    self.conn.execute("DELETE FROM events WHERE id = ?", (eid,))
+                    action, state_after, event_id = "cancelled_pending", None, None
+            else:  # ACTIVE
+                eid = int(open_ev["id"])
+                if recovered:
+                    self.conn.execute(
+                        "UPDATE events SET state = 'RESOLVED', resolved_ts = ?, updated_at = ? WHERE id = ?",
+                        (ts_s, now, eid),
+                    )
+                    action, state_after, event_id = "resolved", None, eid
+                else:
+                    if _finite(score_f) and (open_ev["score"] is None or score_f > float(open_ev["score"])):
+                        self._update_peak(eid, int(open_ev["hits"]), t, actual_kw, expected_kw, score_f, now)
+                    else:
+                        self.conn.execute("UPDATE events SET updated_at = ? WHERE id = ?", (now, eid))
+                    action, state_after, event_id = "active", "ACTIVE", eid
+
+            set_meta(self.conn, LAST_PROCESSED_KEY, ts_s)
+
+        return {
+            "ts": ts_s,
+            "action": action,
+            "state": state_after,
+            "event_id": event_id,
+            "alert_id": alert_id,
+        }

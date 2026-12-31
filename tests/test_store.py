@@ -59,12 +59,48 @@ def _write_parquet(path: Path, n_valid: int = 30, gaps: int = 5) -> pd.DataFrame
 
 
 def test_schema_tables_created(conn):
+    from energy_anomaly.store import SCHEMA_VERSION
+
     names = {r["name"] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     assert set(TABLES).issubset(names)
-    assert get_meta(conn, "schema_version") == 1
+    assert get_meta(conn, "schema_version") == SCHEMA_VERSION
     # idempotent init
     init_db(conn.execute("PRAGMA database_list").fetchone()["file"])
     assert table_counts(conn)["readings"] == 0
+    # v2 migration applied: events has the hits column
+    cols = {r["name"] for r in conn.execute("PRAGMA table_info(events)")}
+    assert "hits" in cols
+
+
+def test_init_db_migrates_old_events_table(tmp_path):
+    import sqlite3
+
+    db = tmp_path / "old.db"
+    raw = sqlite3.connect(db)
+    raw.executescript(
+        """
+        CREATE TABLE events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            onset_ts TEXT NOT NULL,
+            resolved_ts TEXT,
+            state TEXT NOT NULL,
+            peak_ts TEXT, peak_kw REAL, expected_kw REAL, score REAL, multiplier REAL,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        INSERT INTO meta(key, value) VALUES('schema_version', '1');
+        """
+    )
+    raw.commit()
+    raw.close()
+    init_db(db)
+    conn = connect(db)
+    try:
+        cols = {r["name"] for r in conn.execute("PRAGMA table_info(events)")}
+        assert "hits" in cols
+        assert get_meta(conn, "schema_version") == 2
+    finally:
+        conn.close()
 
 
 def test_insert_readings_is_idempotent(conn):

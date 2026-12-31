@@ -25,7 +25,7 @@ import pandas as pd
 
 from energy_anomaly.config import load_config, resolve_path
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2  # v2: events.hits (consecutive alert-level readings while PENDING)
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS readings (
@@ -48,6 +48,7 @@ CREATE TABLE IF NOT EXISTS events (
     onset_ts TEXT NOT NULL,
     resolved_ts TEXT,
     state TEXT NOT NULL CHECK (state IN ('PENDING', 'ACTIVE', 'RESOLVED')),
+    hits INTEGER NOT NULL DEFAULT 0,
     peak_ts TEXT,
     peak_kw REAL,
     expected_kw REAL,
@@ -124,9 +125,13 @@ def init_db(db_path: str | Path) -> Path:
     try:
         conn.executescript(SCHEMA_SQL)
         with conn:
+            # lightweight migration for DBs created before events.hits existed
+            event_cols = {row[1] for row in conn.execute("PRAGMA table_info(events)")}
+            if "hits" not in event_cols:
+                conn.execute("ALTER TABLE events ADD COLUMN hits INTEGER NOT NULL DEFAULT 0")
             conn.execute(
                 "INSERT INTO meta(key, value) VALUES('schema_version', ?) "
-                "ON CONFLICT(key) DO NOTHING",
+                "ON CONFLICT(key) DO UPDATE SET value = excluded.value",
                 (json.dumps(SCHEMA_VERSION),),
             )
     finally:
