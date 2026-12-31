@@ -1,0 +1,127 @@
+{
+  "dataset": "REFIT: Electrical Load Measurements (Cleaned)",
+  "doi": "10.5281/zenodo.5063428",
+  "citation_doi": "10.1038/sdata.2016.122",
+  "license": "CC BY 4.0",
+  "units": "kW (1-minute mean power) on a strict 1-minute UTC grid; NaN = long gap",
+  "gap_policy": {
+    "interpolate_max_minutes": 5,
+    "flag_column": "interpolated"
+  },
+  "homes": [
+    {
+      "home": 1,
+      "role": "primary",
+      "raw": {
+        "filename": "CLEAN_House1.csv",
+        "bytes": 400840083,
+        "md5": "f5336d80c700f866af0d997ea8d39146",
+        "url": "https://zenodo.org/records/5063428/files/CLEAN_House1.csv?download=1",
+        "raw_md5_verified_on_disk": "f5336d80c700f866af0d997ea8d39146"
+      },
+      "parquet": {
+        "file": "house1_1min.parquet",
+        "bytes": 8334315,
+        "sha256": "84fc02224fbcefc813bfe4433db3179bfea47800f7c345c52324f05bd49a4e37"
+      },
+      "stats": {
+        "home": 1,
+        "source_file": "CLEAN_House1.csv",
+        "rows_1min": 920091,
+        "start": "2013-10-09 13:06:00",
+        "end": "2015-07-10 11:56:00",
+        "span_days": 638.95,
+        "valid_minutes": 804702,
+        "missing_minutes": 115389,
+        "coverage_pct": 87.46,
+        "interpolated_minutes": 929,
+        "long_gap_minutes_missing": 115389,
+        "longest_gap_minutes": 59906,
+        "aggregate_kw": {
+          "min": 0.0873,
+          "median": 0.2455,
+          "p99": 3.3511,
+          "max": 23.9696,
+          "negative_count": 0
+        },
+        "parquet_bytes": 8334315
+      }
+    },
+    {
+      "home": 2,
+      "role": "holdout",
+      "raw": {
+        "filename": "CLEAN_House2.csv",
+        "bytes": 325391201,
+        "md5": "13957fd139bf8f6ba8bceea36e85bb3d",
+        "url": "https://zenodo.org/records/5063428/files/CLEAN_House2.csv?download=1",
+        "raw_md5_verified_on_disk": "13957fd139bf8f6ba8bceea36e85bb3d"
+      },
+      "parquet": {
+        "file": "house2_1min.parquet",
+        "bytes": 6982977,
+        "sha256": "d9335a348660e65858c39d8848042cdb3d91e35ac30a6c4f6544f8582aefca0a"
+      },
+      "stats": {
+        "home": 2,
+        "source_file": "CLEAN_House2.csv",
+        "rows_1min": 889078,
+        "start": "2013-09-17 22:08:00",
+        "end": "2015-05-28 08:05:00",
+        "span_days": 617.41,
+        "valid_minutes": 670732,
+        "missing_minutes": 218346,
+        "coverage_pct": 75.44,
+        "interpolated_minutes": 568,
+        "long_gap_minutes_missing": 218346,
+        "longest_gap_minutes": 89314,
+        "aggregate_kw": {
+          "min": 0.0475,
+          "median": 0.168,
+          "p99": 4.1494,
+          "max": 15.3418,
+          "negative_count": 0
+        },
+        "parquet_bytes": 6982977
+      }
+    },
+    {
+      "home": 5,
+      "role": "holdout",
+      "raw": {
+        "filename": "CLEAN_House5.csv",
+        "bytes": 435272416,
+        "md5": "03938c844fdb09d787eb637bcf65f956",
+        "url": "https://zenodo.org/records/5063428/files/CLEAN_House5.csv?download=1",
+        "raw_md5_verified_on_disk": "03938c844fdb09d787eb637bcf65f956"
+      },
+      "parquet": {
+        "file": "house5_1min.parquet",
+        "bytes": 10372661,
+        "sha256": "397ffd6230eadd11e0e7252382ebc470189b31de2751693bd8377b347134969e"
+      },
+      "stats": {
+        "home": 5,
+        "source_file": "CLEAN_House5.csv",
+        "rows_1min": 933593,
+        "start": "2013-09-26 09:56:00",
+        "end": "2015-07-06 17:48:00",
+        "span_days": 648.33,
+        "valid_minutes": 848102,
+        "missing_minutes": 85491,
+        "coverage_pct": 90.84,
+        "interpolated_minutes": 1729,
+        "long_gap_minutes_missing": 85491,
+        "longest_gap_minutes": 12453,
+        "aggregate_kw": {
+          "min": 0.1023,
+          "median": 0.4692,
+          "p99": 3.9656,
+          "max": 13.8907,
+          "negative_count": 0
+        },
+        "parquet_bytes": 10372661
+      }
+    }
+  ]
+}

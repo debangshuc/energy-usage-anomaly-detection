@@ -5,9 +5,9 @@
 > This file is the single source of truth for **how much is done and what is left**.
 
 - **Last updated:** 2026-12-31
-- **Current milestone:** M1 — REFIT data acquisition & home selection
-- **Overall progress:** 1 / 16 milestones done (M0 done; M1 in progress: Houses 1/2/5 downloading to `data/raw/refit/`)
-- **Next action:** verify MD5s and coverage, write `docs/data-card.md` + `data/raw/MANIFEST.md`, then M2 (resample to tracked 1-min parquet)
+- **Current milestone:** M3 — SQLite store, schema & idempotent ingestion
+- **Overall progress:** 3 / 16 milestones done (M0, M1, M2 done; M3 next)
+- **Next action:** start M3 — create SQLite schema (`readings`, `scores`, `events`, `alerts`, `meta`), idempotent ingestion from `data/refit_1min/house1_1min.parquet`, store tests
 
 ---
 
@@ -53,8 +53,8 @@ Each milestone is one sprint (~150–200 agent requests). Dependencies are hard 
 | ID | Milestone | Depends on | Status |
 |---|---|---|---|
 | M0 | Repo scaffold & agent onboarding | — | `done` |
-| M1 | REFIT data acquisition & home selection | M0 | `in_progress` |
-| M2 | Cleaning, 1-min resampling & data-quality report | M1 | `todo` |
+| M1 | REFIT data acquisition & home selection | M0 | `done` |
+| M2 | Cleaning, 1-min resampling & data-quality report | M1 | `done` |
 | M3 | SQLite store, schema & idempotent ingestion | M2 | `todo` |
 | M4 | Features & seasonal-profile baseline | M3 | `todo` |
 | M5 | Residual scoring & threshold selection | M4 | `todo` |
@@ -92,29 +92,32 @@ provided both branches merge back before M13. Keep file ownership disjoint.
 
 ### M1 — REFIT data acquisition & home selection
 **Goal:** raw REFIT data on disk (gitignored), primary home + 2 holdout homes chosen.
-- Deliverables: download/fetch script or documented manual steps, `data/raw/refit/` files,
-  `data/raw/MANIFEST.md` (source URLs, download date, checksums, home IDs), data card
-  `docs/data-card.md` (homes, date ranges, channels, sampling, units found, missingness).
+- Deliverables: `scripts/fetch_refit.py` (download + MD5 verify), `data/raw/refit/` raw CSVs
+  (gitignored) + `CLEAN_READ_ME_081116.txt`, tracked manifest `data/refit_1min/MANIFEST.json`
+  (source URLs, checksums, home IDs), data card `docs/data-card.md`.
 - Gates:
-  - [ ] Aggregate + per-appliance CSVs present for the chosen homes; checksums recorded
-  - [ ] Units verified from the files themselves (W vs Wh vs kWh) and documented
-  - [ ] Primary home (cleanest coverage) + 2 holdout homes chosen and justified
-  - [ ] ≥ 12 months of usable aggregate data for the primary home, or gap documented
-  - [ ] Nothing under `data/raw/` is tracked by git
-- Blocker to watch: REFIT download blocked by network → use documented mirror (UK-DALE
-  fallback only with a logged decision), do not silently switch datasets.
+  - [x] Aggregate + per-appliance CSVs present for Houses 1, 2, 5; MD5s match Zenodo record 5063428
+  - [x] Units verified from the files: Watts at ~7 s median spacing → 1-min mean kW (documented)
+  - [x] Primary = House 1 (639 d, 87.5 % coverage, electric heater/laundry appliances);
+        holdouts = House 2 & 5; Houses 3/11 avoided (solar on aggregate) — D35
+  - [x] ≥ 12 months usable aggregate for primary: fit slice alone has 368.7 valid days
+        (804,702 valid minutes overall) — documented in `docs/data-card.md`
+  - [x] Nothing under `data/raw/` is tracked by git (`git check-ignore` verified)
 
 ### M2 — Cleaning, 1-min resampling & data-quality report
 **Goal:** deterministic clean series on a strict 1-min grid for aggregate + appliance channels.
-- Deliverables: `data.py` loaders, interim files under `data/interim/`, DQ report
-  (`reports/data_quality.*`), tests for gap handling.
+- Deliverables: `src/energy_anomaly/data.py`, `scripts/build_refit_1min.py`, tracked parquet
+  under `data/refit_1min/` + `house*_dq.json` + `MANIFEST.json`, tests in `tests/test_data.py`,
+  DQ summary in `docs/data-card.md`.
 - Gates:
-  - [ ] Output resampled to 1-min mean power in kW (unit conversion documented)
-  - [ ] DST/timezone and duplicate timestamps handled explicitly
-  - [ ] Gaps ≤ 5 min interpolated + flagged; gaps > 5 min left missing and never scored
-  - [ ] Gap stats reported: count, longest gap, % coverage per channel
-  - [ ] Re-running the pipeline reproduces byte-identical output (fixed seed, sorted index)
-  - [ ] Unit tests for gaps, duplicates, unit conversion pass
+  - [x] Output resampled to 1-min mean power in kW (`aggregate_kw`, `appliance1..9_kw`)
+  - [x] Timestamps from `Unix` UTC; DST already fixed by REFIT; duplicates checked (0 found)
+  - [x] Gaps ≤ 5 min linearly interpolated + flagged; gaps > 5 min stay NaN; edges never filled
+        (fixed `interpolate(limit=5)` partial-fill bug; test covers a 15-min gap)
+  - [x] Gap stats per home reported: rows, valid/missing minutes, coverage %, interpolated
+        minutes, longest gap (`house*_dq.json`, `docs/data-card.md`)
+  - [x] Deterministic resampling (test `test_resampling_is_deterministic`; sorted 1-min grid)
+  - [x] `pytest`: 8 passed (resample, short/long gaps, edge gaps, determinism, smoke)
 
 ### M3 — SQLite store, schema & idempotent ingestion
 **Goal:** one SQLite DB holds readings, scores, events, alerts, meta.
@@ -272,7 +275,7 @@ provided both branches merge back before M13. Keep file ownership disjoint.
 | B1 | Network access to REFIT data (or approved mirror) | M1 | **resolved 2026-12-31** — Zenodo record 5063428 reachable; only Houses 1–5, 11 hosted there; chose 1 (primary), 2, 5 (holdout); 3/11 avoided (solar generation on aggregate) |
 | B2 | Telegram bot token + chat ID (BotFather) | M7 live test | **deferred by user (2026-12-31): will provide when asked; ask at start of M7, use dry-run until then** |
 | B3 | Python 3.11+ environment with venv | M0 | **resolved 2026-12-31** — Python 3.15.3, `.venv/` created, all deps installed |
-| B4 | Confirmation that primary home has ≥ 12 months usable aggregate coverage | M1 | open — verify from downloaded CSVs |
+| B4 | Confirmation that primary home has ≥ 12 months usable aggregate coverage | M1 | **resolved 2026-12-31** — House 1: 804,702 valid minutes (~559 days, 87.46 % coverage); fit slice 368.7 valid days |
 
 Resolve blockers here as they clear, with date + how. Never ask for Telegram credentials before M7.
 
@@ -284,7 +287,8 @@ Resolve blockers here as they clear, with date + how. Never ask for Telegram cre
 |---|---|---|---|
 | 2026-12-31 | M0 | Spec, decisions, state, README, AGENTS created; `state.md` made the entry point | `state.md`, `docs/spec.md`, `docs/decisions.md` |
 | 2026-12-31 | M0 | Scaffold: `pyproject.toml`, pinned `requirements.txt`, `src/energy_anomaly` (CLI + config), `config.yaml`, `.env.example`, `.gitignore` rules, smoke tests; venv installed on Python 3.15.3 | `pytest` → 3 passed; `energy-anomaly --help` exit 0; `requirements.txt` |
-| 2026-12-31 | M1 | Started REFIT download from Zenodo (record 5063428): House 1 complete (400,840,083 B), Houses 2 & 5 in progress → `data/raw/refit/`; `CLEAN_READ_ME_081116.txt` saved | `data/raw/refit/` (gitignored) |
+| 2026-12-31 | M1 | Downloaded + MD5-verified REFIT Houses 1, 2, 5 from Zenodo (`scripts/fetch_refit.py`), saved upstream readme; chose primary 1 / holdout 2,5; wrote data card (units, coverage, appliance map, split) | MD5s match Zenodo; `docs/data-card.md`; `data/refit_1min/MANIFEST.json` |
+| 2026-12-31 | M2 | Implemented `data.py` (1-min mean kW, strict grid, gap policy, DQ stats) + build script; built tracked parquet `house{1,2,5}_1min.parquet` (8.3/7.0/10.4 MB) + dq json + manifest; fixed long-gap interpolation bug; added `tests/test_data.py`; set chronological split in config (fit→2014-12-01, tune→2015-02-01, holdout after) | `pytest`: 8 passed; parquet files in `data/refit_1min/`; `docs/data-card.md` |
 
 ---
 

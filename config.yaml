@@ -16,9 +16,10 @@ data:
   gap_interpolate_max_minutes: 5
 
 split:
-  # ISO dates set in M2 after inspecting data coverage (chronological, no overlap):
-  fit_end: null
-  tune_end: null
+  # Chronological, UTC, end-exclusive (set in M2 from monthly coverage; docs/data-card.md).
+  # fit 2013-10-09..2014-12-01 (368.7 valid days) | tune ..2015-02-01 (61.9) | holdout after
+  fit_end: "2014-12-01"
+  tune_end: "2015-02-01"
   # holdout = everything after tune_end
 
 slots:

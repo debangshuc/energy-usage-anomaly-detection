@@ -1,0 +1,22 @@
+{
+  "home": 2,
+  "source_file": "CLEAN_House2.csv",
+  "rows_1min": 889078,
+  "start": "2013-09-17 22:08:00",
+  "end": "2015-05-28 08:05:00",
+  "span_days": 617.41,
+  "valid_minutes": 670732,
+  "missing_minutes": 218346,
+  "coverage_pct": 75.44,
+  "interpolated_minutes": 568,
+  "long_gap_minutes_missing": 218346,
+  "longest_gap_minutes": 89314,
+  "aggregate_kw": {
+    "min": 0.0475,
+    "median": 0.168,
+    "p99": 4.1494,
+    "max": 15.3418,
+    "negative_count": 0
+  },
+  "parquet_bytes": 6982977
+}
