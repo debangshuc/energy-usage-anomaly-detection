@@ -75,6 +75,33 @@ evaluation:
   injection_min_events_per_slice: 50
   seed: 42
 
+injection:
+  # Real appliance-profile replay at contextually unusual times (M10, docs/spec.md §7).
+  manifest_dir: "reports/injections"
+  seed: 42
+  events_per_slice: 60
+  min_spacing_minutes: 60                # min buffer between event windows (onset-to-onset)
+  unusual_hours: [23, 0, 1, 2, 3, 4]     # onset hour must be in 23:00-04:59
+  max_baseline_kw: 1.0                   # target aggregate must stay below this during window
+  episode_floor_kw: 0.15                 # appliance channel active threshold
+  episode_merge_gap_minutes: 2           # merge pauses up to this long into one episode
+  episode_min_minutes: 2
+  episode_max_minutes: 45
+  episode_min_mean_kw: 0.5
+  source_channels:                       # REFIT home -> appliance channels (see docs/data-card.md)
+    "1": [4, 5, 6, 9]                    # washer dryer, washing machine, dishwasher, electric heater
+    "2": [2, 3, 8]                       # washing machine, dishwasher, kettle
+    "5": [2, 3, 4, 8]                    # tumble dryer, washing machine, dishwasher, kettle
+  magnitude_tiers_kw:                    # mean added power [lo, hi)
+    small: [0.5, 1.0]
+    medium: [1.0, 2.0]
+    large: [2.0, 3.5]
+  duration_tiers_min:                    # added episode duration [lo, hi] inclusive
+    short: [2, 5]
+    medium: [6, 15]
+    long: [16, 45]
+  sanity_plot: "reports/injection_sanity.png"
+
 alerting:
   dry_run: true                         # true = log payload, do not call Telegram
   channel: "telegram"

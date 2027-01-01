@@ -1,0 +1,114 @@
+{
+  "generated_at": "2027-01-01T08:22:05Z",
+  "seed": 42,
+  "events_per_slice": 60,
+  "slices": {
+    "tune": {
+      "n_events": 60,
+      "slice_start": "2014-12-01 00:00:00",
+      "slice_end": "2015-01-31 23:59:00",
+      "tier_counts": {
+        "magnitude": {
+          "small": 20,
+          "medium": 20,
+          "large": 20
+        },
+        "duration": {
+          "short": 21,
+          "medium": 20,
+          "long": 19
+        },
+        "cells": {
+          "small|short": 7,
+          "small|medium": 6,
+          "small|long": 7,
+          "medium|short": 7,
+          "medium|medium": 7,
+          "medium|long": 6,
+          "large|short": 7,
+          "large|medium": 7,
+          "large|long": 6
+        }
+      },
+      "source_mix": {
+        "house1:Dishwasher": 5,
+        "house1:Electric Heater": 12,
+        "house1:Washing Machine": 2,
+        "house2:Dishwasher": 1,
+        "house2:Kettle": 4,
+        "house2:Washing Machine": 2,
+        "house5:Dishwasher": 12,
+        "house5:Kettle": 11,
+        "house5:Tumble Dryer": 3,
+        "house5:Washing Machine": 8
+      }
+    },
+    "holdout": {
+      "n_events": 60,
+      "slice_start": "2015-02-01 00:00:00",
+      "slice_end": "2015-07-10 11:56:00",
+      "tier_counts": {
+        "magnitude": {
+          "small": 20,
+          "medium": 20,
+          "large": 20
+        },
+        "duration": {
+          "short": 20,
+          "medium": 20,
+          "long": 20
+        },
+        "cells": {
+          "small|short": 7,
+          "small|medium": 6,
+          "small|long": 7,
+          "medium|short": 7,
+          "medium|medium": 7,
+          "medium|long": 6,
+          "large|short": 6,
+          "large|medium": 7,
+          "large|long": 7
+        }
+      },
+      "source_mix": {
+        "house1:Dishwasher": 2,
+        "house1:Electric Heater": 12,
+        "house2:Dishwasher": 6,
+        "house2:Kettle": 6,
+        "house2:Washing Machine": 3,
+        "house5:Dishwasher": 9,
+        "house5:Kettle": 13,
+        "house5:Tumble Dryer": 5,
+        "house5:Washing Machine": 4
+      }
+    }
+  },
+  "episode_pool": {
+    "total_episodes": 12334,
+    "by_tier_cell": {
+      "small|short": 1410,
+      "small|medium": 201,
+      "small|long": 91,
+      "medium|short": 3773,
+      "medium|medium": 1561,
+      "medium|long": 496,
+      "large|short": 2030,
+      "large|medium": 2461,
+      "large|long": 311
+    },
+    "by_source": {
+      "house1:Dishwasher": 280,
+      "house1:Electric Heater": 1247,
+      "house1:Washer Dryer": 103,
+      "house1:Washing Machine": 472,
+      "house2:Dishwasher": 1323,
+      "house2:Kettle": 2618,
+      "house2:Washing Machine": 333,
+      "house5:Dishwasher": 1654,
+      "house5:Kettle": 3417,
+      "house5:Tumble Dryer": 156,
+      "house5:Washing Machine": 731
+    }
+  },
+  "sanity_plot": "D:\\energy-usage-anomaly-detection\\reports\\injection_sanity.png"
+}

@@ -5,9 +5,9 @@
 > This file is the single source of truth for **how much is done and what is left**.
 
 - **Last updated:** 2027-01-01
-- **Current milestone:** M10 — Anomaly injection engine (real appliance-profile replay)
-- **Overall progress:** 10 / 16 milestones done (M0–M9 done; M10 next)
-- **Next action:** start M10 — `scripts/inject.py` + evaluation injection module: extract real high-power appliance episodes from REFIT channels (House 1 washer-dryer/washing machine/dishwasher, House 2 kettle, House 5 tumble dryer/kettle), resample to 1-min kW, add to aggregate at contextually unusual timestamps in tune/holdout slices only, magnitude/duration tiers, manifests + sanity plots, fit-slice guard test (≥ 50 events per slice)
+- **Current milestone:** M11 — Evaluation harness: split protocol, metrics & baselines
+- **Overall progress:** 11 / 16 milestones done (M0–M10 done; M11 next)
+- **Next action:** start M11 — `scripts/evaluate.py` + evaluation module: enforce chronological split, reuse `evaluate_triggers` (within 5 min + overlap) for event recall / FA per day / delay; implement rolling z-score and seasonal-profile-only baselines tuned to the same ≤1 FA/day budget; re-tune the main detector on the real tune-slice injection manifest (replacing provisional M5 tuning); results table in `reports/results.*`; holdout untouched until M13
 
 ---
 
@@ -62,7 +62,7 @@ Each milestone is one sprint (~150–200 agent requests). Dependencies are hard 
 | M7 | Telegram delivery with chart snapshot & dry-run mode | M6 | `done` |
 | M8 | Minute pipeline, scheduler & accelerated replay clock | M7 | `done` |
 | M9 | Minimal Streamlit dashboard | M8 (needs M3) | `done` |
-| M10 | Anomaly injection engine (real appliance-profile replay) | M2, M3 | `todo` |
+| M10 | Anomaly injection engine (real appliance-profile replay) | M2, M3 | `done` |
 | M11 | Evaluation harness: split protocol, metrics & baselines | M5, M10 | `todo` |
 | M12 | Gradient-boosted expected-usage model & comparison | M11 | `todo` |
 | M13 | Threshold freeze, final holdout & unseen homes | M12 | `todo` |
@@ -294,16 +294,35 @@ provided both branches merge back before M13. Keep file ownership disjoint.
 
 ### M10 — Anomaly injection engine (real appliance-profile replay)
 **Goal:** realistic labelled spikes for evaluation, never touching training data.
-- Deliverables: `scripts/inject.py` / `evaluation` module, injection manifests (JSON/CSV)
-  for tune and holdout slices, sanity plots in `reports/`.
+- Deliverables: `src/energy_anomaly/injection.py` (extraction, pool, selection, apply,
+  manifest round-trip, artifacts writer), `scripts/inject.py`, `injection:` config block,
+  `tests/test_injection.py`, `reports/injections/{tune,holdout}_manifest.json`,
+  `{tune,holdout}_events.csv`, `summary.json`, `reports/injection_sanity.png`.
 - Gates:
-  - [ ] Real high-power appliance episodes (kettle/shower/heater/etc.) extracted from REFIT
-        per-appliance channels and resampled to 1-min kW
-  - [ ] Episodes added to aggregate at contextually unusual timestamps, preserving units
-  - [ ] Tiers cover small/medium/large magnitudes and short/medium/long durations
-  - [ ] Manifests record onset, end, source appliance, added kW, slice; fixed seed
-  - [ ] Injection is impossible on the fit slice (guard + test)
-  - [ ] Target volume set and met (default ≥ 50 events per slice) or justified in spec
+  - [x] Real high-power appliance episodes extracted from REFIT per-appliance channels at
+        1-min kW: houses 1/2/5 channels per data card → pool **12,334 episodes**; each has
+        `profile_kw` length == `duration_min`; test checks real pool labels/units/values
+  - [x] Episodes added to aggregate at contextually unusual timestamps, units preserved:
+        onsets 23:00–04:59, window baseline valid and < 1.0 kW, ≥ 60 min buffer between
+        windows; profile added in kW without scaling; test verifies every event's baseline
+        window, spacing and exact addition (test caught + fixed a forward-window alignment
+        bug in the rolling baseline check; manifests regenerated)
+  - [x] Tiers cover small/medium/large magnitudes and short/medium/long durations:
+        mean-kW tiers 0.5–1.0 / 1.0–2.0 / 2.0–3.5, duration 2–5 / 6–15 / 16–45 min
+        (inclusive), all 9 cells populated — tune mag 20/20/20, dur 21/20/19, cells 6–7
+        each; holdout mag 20/20/20, dur 20/20/20, cells 6–7 each
+  - [x] Manifests record event_id, slice, onset_ts, end_ts, duration_min, source_home,
+        source_appliance, appliance_label, source_episode_onset_ts, added_mean_kw,
+        added_peak_kw, magnitude_tier, duration_tier, profile_kw; seed 42 fixed;
+        JSON+CSV written; summary.json has pool/source mix; round-trip test passes
+  - [x] Fit-slice injection impossible: `assert_injectable_slice`/`select_injections`
+        reject `fit` and unknown slices; `apply_injections` raises InjectionError for any
+        onset < fit_end (boundary onset == fit_end allowed); applied tune events leave all
+        fit-slice values identical (`array_equal(equal_nan=True)`) — all tested
+  - [x] Target volume: `events_per_slice = 60` placed in both tune and holdout
+        (≥ configured min 50); sanity plot `reports/injection_sanity.png` saved (3 examples:
+        small electric heater, medium long dishwasher, large dishwasher)
+  - [x] `pytest`: 103 passed (10 new injection tests)
 
 ### M11 — Evaluation harness: split protocol, metrics & baselines
 **Goal:** frozen, reproducible numbers: event recall, false alarms/day, detection delay.
@@ -391,6 +410,7 @@ Resolve blockers here as they clear, with date + how. Never ask for Telegram cre
 | 2026-12-31 | M7 | Added Telegram delivery: `send_telegram_alert` (sendPhoto + caption / sendMessage fallback, retries, token redaction), `deliver_alert` (dry-run default, already-sent guard, `alerts.ok/error` updates, never raises), `alerting.telegram` config, `scripts/send_test_alert.py`, 14 tests; user filled `.env`; ran dry-run then live send test | `pytest`: 73 passed; live test → `sent`, `sendPhoto`, message_id 3, attempts 1, DB ok=1; dry-run logged payload |
 | 2026-12-31 | M8 | Added `pipeline.py` (Pipeline.run_once, Live/Replay/Fixed clocks, expected-model loader, `prepare_replay_db`, crash-safe pending-alert recovery before cursor advance), `scripts/replay_demo.py`, `scripts/scheduler.py` (APScheduler; fixed per-tick thread-local SQLite connection), CLI `run-once`, `pipeline:`/`replay:` config, 10 pipeline tests; dry-run now marks `error='dry_run (not sent)'`; ran real replay + scheduler + resume evidence | `pytest`: 83 passed; real replay 09:43→09:50: 1 event + 1 dry-run alert at 09:47; scheduler 8 ticks log; resume run delivered alert after re-run; `reports/replay_demo.log`, `reports/scheduler_dry_run.log`, `reports/replay_resume.log` |
 | 2027-01-01 | M9 | Added read-only Streamlit dashboard (`dashboard.py`: ro SQLite loader, Plotly actual/expected band + event markers + gap bands, 10-col events/alerts table, DQ metrics, `st.fragment` auto-refresh), light minimal `.streamlit/config.toml`, `dashboard.chart_hours` config, 10 dashboard tests; demo replay to ACTIVE state at 09:47 and rendered screenshot via system Chrome/Playwright + AppTest | `pytest`: 93 passed; `reports/dashboard.png` (Surge active, Event #1 10.36 kW vs 0.23 kW, Alert Dry-run, 87.5% coverage); read-only + no-sending tests pass |
+| 2027-01-01 | M10 | Added `injection.py` (real appliance-episode extraction → 12,334-episode pool, tier-stratified selection in tune/holdout, fit-slice guard, apply, manifest round-trip, artifacts writer), `scripts/inject.py`, `injection:` config, 10 tests; fixed inclusive duration tiers and forward-window baseline check caught by tests; generated 60-event manifests + CSVs + summary + sanity plot | `pytest`: 103 passed; `reports/injections/` (tune/holdout manifests 60 events each, all 9 tier cells 6–7); `reports/injection_sanity.png` |
 
 ---
 
