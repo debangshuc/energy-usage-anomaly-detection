@@ -1,0 +1,196 @@
+{
+  "schema": 1,
+  "freeze_tag": "v1.0-frozen",
+  "frozen_at": "2027-01-01T09:50:30Z",
+  "statement": "Model artifact and alert thresholds are frozen BEFORE any holdout evaluation. No tuning, threshold change or feature change may happen after this point.",
+  "model": {
+    "type": "gradient_boosting",
+    "version": "hist-gbm-v1",
+    "artifact": "artifacts/gbm_model.joblib",
+    "artifact_sha256": "b377c12a569691d7c44f2b654419c9463474a6d557b9b2e048e51c05d6ce3ea6",
+    "artifact_bytes": 67872,
+    "params": {
+      "loss": "absolute_error",
+      "max_iter": 80,
+      "learning_rate": 0.1,
+      "max_leaf_nodes": 15,
+      "min_samples_leaf": 100,
+      "l2_regularization": 1.0,
+      "early_stopping": false
+    },
+    "features": [
+      "minute_of_day",
+      "slot",
+      "weekday",
+      "is_weekend",
+      "slot_key",
+      "lag_60",
+      "rolling_mean_60",
+      "rolling_std_60"
+    ],
+    "spread": {
+      "mode": "max_slot_and_trailing_std",
+      "trailing_window_minutes": 60,
+      "trailing_min_periods": 30,
+      "floor_kw": 0.02,
+      "min_slot_samples": 30
+    },
+    "train_fraction": 0.85,
+    "train_rows": 440661,
+    "calibration_rows": 87082
+  },
+  "profile_baseline": {
+    "version": "seasonal-profile-v1",
+    "artifact": "artifacts/seasonal_profile.json",
+    "artifact_sha256": "85402f7cb548a1d2a98a92df97ab84a6760c7fc809b78ad942efba5c5d974ff9"
+  },
+  "detector": {
+    "alert_threshold": 13.0,
+    "recovery_threshold": 6.5,
+    "recovery_ratio": 0.5,
+    "persistence_readings": 2,
+    "detection_window_minutes": 5
+  },
+  "evaluation": {
+    "target_false_alarms_per_day": 1.0,
+    "seed": 42,
+    "tune_slice": null
+  },
+  "split": {
+    "fit_end": "2014-12-01",
+    "tune_end": "2015-02-01"
+  },
+  "data": {
+    "primary_home": 1,
+    "holdout_homes": [
+      2,
+      5
+    ],
+    "holdout_manifest": "reports/injections/holdout_manifest.json"
+  },
+  "policy": {
+    "holdout_used_for_tuning": false,
+    "freeze_before_holdout": true,
+    "retune_after_freeze": false,
+    "single_final_holdout_run": true
+  },
+  "tune_provenance": {
+    "tuned_on": "tune",
+    "tuning_summary": {
+      "tuned_at": "2027-01-01T09:35:48Z",
+      "tuned_on": "tune",
+      "provisional": false,
+      "main_detector": "gradient_boosting",
+      "model_type": "gradient_boosting",
+      "model_version": "hist-gbm-v1",
+      "injection_source": "real appliance-profile replay (M10 tune manifest)",
+      "tune_slice": {
+        "start": "2014-12-01 00:00:00",
+        "end_inclusive": "2015-01-31 23:59:00",
+        "days": 62.0,
+        "valid_observations": 87695,
+        "n_injected_events": 60,
+        "injection_manifest": "reports/injections/tune_manifest.json",
+        "tier_counts": {
+          "magnitude": {
+            "small": 20,
+            "medium": 20,
+            "large": 20
+          },
+          "duration": {
+            "short": 21,
+            "medium": 20,
+            "long": 19
+          },
+          "cells": {
+            "small|short": 7,
+            "small|medium": 6,
+            "small|long": 7,
+            "medium|short": 7,
+            "medium|medium": 7,
+            "medium|long": 6,
+            "large|short": 7,
+            "large|medium": 7,
+            "large|long": 6
+          }
+        }
+      },
+      "target_false_alarms_per_day": 1.0,
+      "persistence_readings": 2,
+      "detection_window_minutes": 5,
+      "selected": {
+        "threshold": 13.0,
+        "recovery_threshold": 6.5,
+        "recovery_ratio": 0.5,
+        "recall": 0.15,
+        "detected": 9,
+        "n_events": 60,
+        "false_alarms": 60,
+        "fa_per_day": 0.9677,
+        "median_delay_min": 1.0
+      },
+      "baselines": {
+        "baseline_rolling_zscore": {
+          "threshold": 15.5,
+          "recall": 0.1333,
+          "false_alarms_per_day": 0.9032,
+          "median_delay_min": 1.0
+        },
+        "baseline_seasonal_profile": {
+          "threshold": 310.4469,
+          "recall": 0.0,
+          "false_alarms_per_day": 0.0,
+          "median_delay_min": null
+        }
+      },
+      "decision": "gradient_boosting kept as main detector: recall 9/60 (15.0%) at 0.968 FA/day beats/matches rolling z-score 13.3% at 0.903 FA/day and seasonal-profile 0.0% at 0.000 FA/day."
+    },
+    "tune_results": {
+      "gradient_boosting": {
+        "detector": "gradient_boosting",
+        "role": "main detector: HistGradientBoosting expected usage + max(slot spread, trailing 60-min std) spread",
+        "alert_threshold": 13.0,
+        "recovery_threshold": 6.5,
+        "budget_met": true,
+        "n_events": 60,
+        "detected": 9,
+        "missed": 51,
+        "recall": 0.15,
+        "false_alarms": 60,
+        "false_alarms_per_day": 0.9677,
+        "median_delay_min": 1.0,
+        "triggers_total": 69
+      },
+      "baseline_rolling_zscore": {
+        "detector": "baseline_rolling_zscore",
+        "role": "baseline: calendar-blind rolling z-score (60-min trailing window)",
+        "alert_threshold": 15.5,
+        "recovery_threshold": 7.75,
+        "budget_met": true,
+        "n_events": 60,
+        "detected": 8,
+        "missed": 52,
+        "recall": 0.1333,
+        "false_alarms": 56,
+        "false_alarms_per_day": 0.9032,
+        "median_delay_min": 1.0,
+        "triggers_total": 64
+      },
+      "baseline_seasonal_profile": {
+        "detector": "baseline_seasonal_profile",
+        "role": "baseline: seasonal-profile threshold without ML",
+        "alert_threshold": 310.4469,
+        "recovery_threshold": 155.2235,
+        "budget_met": true,
+        "n_events": 60,
+        "detected": 0,
+        "missed": 60,
+        "recall": 0.0,
+        "false_alarms": 0,
+        "false_alarms_per_day": 0.0,
+        "median_delay_min": null,
+        "triggers_total": 0
+      }
+    }
+  }
+}

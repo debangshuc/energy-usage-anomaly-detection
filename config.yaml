@@ -118,6 +118,20 @@ baselines:
     min_periods: 30
     std_floor_kw: 0.02                   # avoid dividing by ~zero in quiet periods
 
+freeze:
+  # M13: freeze model + thresholds BEFORE any holdout evaluation; no retuning afterwards.
+  manifest_path: "reports/freeze_manifest.json"
+  freeze_tag: "v1.0-frozen"
+  final_results_json: "reports/final_results.json"
+  final_results_csv: "reports/final_results.csv"
+  final_results_md: "reports/final_results.md"
+  final_plot: "reports/final_summary.png"
+  real_flag_review_csv: "reports/real_flag_review.csv"
+  real_flag_review_md: "reports/real_flag_review.md"
+  real_flag_review_json: "reports/real_flag_review.json"
+  real_flag_count: 20
+  unseen_manifest_dir: "reports/injections"
+
 injection:
   # Real appliance-profile replay at contextually unusual times (M10, docs/spec.md §7).
   manifest_dir: "reports/injections"
