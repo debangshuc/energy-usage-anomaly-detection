@@ -5,9 +5,9 @@
 > This file is the single source of truth for **how much is done and what is left**.
 
 - **Last updated:** 2027-01-01
-- **Current milestone:** Phase 2 planned — next **M16** (Dashboard insights & chart polish)
-- **Overall progress:** **Phase 1: 16 / 16 done** (M0–M15, tag `v1.0-frozen`) · **Phase 2: 0 / 12 done** (M16–M27 `todo`)
-- **Next action:** start **M16** — dashboard score panel + band clamp + stale/refresh polish + tests/screenshots. Phase 2 priority order: **M16–M18** (visible UX + alert robustness) → **M19–M21** (evaluation credibility + tuning speed) → **M22–M24** (CI, licence, reproducibility, report summary) → **M25–M27** (v2 detection experiments under a fresh protocol, conditional freeze).
+- **Current milestone:** **M17** — Dashboard event detail & filters
+- **Overall progress:** **Phase 1: 16 / 16 done** (M0–M15, tag `v1.0-frozen`) · **Phase 2: 1 / 12 done** (M16 done; M17 next)
+- **Next action:** start **M17** — event selector + detail card (message text, delivery status, chart snapshot), events table state/date filters, read-only preserved, tests + screenshot refresh. Phase 2 order: M16–M18 → M19–M21 → M22–M24 → M25–M27. Confirmed by user: **P1 MIT licence**, **P2 docs stay local**, **P3 v2 success criteria accepted**.
 - **v1 freeze rule (do not break):** M13 outputs are frozen evidence — never edit/regenerate/retune `reports/final_results.*`, `reports/freeze_manifest.json`, `reports/real_flag_review.{csv,md,json}`, `reports/final_summary.png`, `reports/results.*` (unless proven byte/numerically identical by a parity test), `reports/injections/{tune,holdout}_manifest.json`, commit `d17faba` / tag `v1.0-frozen`, or the `evaluation.holdout_evaluated` state. Phase 2 detection work happens only in M25–M27 with separate v2 paths/version.
 - **M13 final headline (frozen hist-gbm-v1, thresholds 13.0/6.5):** House 1 holdout 17/60 (28.3%) recall, 150 FA (0.941/day), median delay 1.0 min; unseen House 2 9/60 (15.0%) at 0.791 FA/day; unseen House 5 16/60 (26.7%) at 0.931 FA/day; 20 real flags reviewed: all plausible high-power consumption (5 monitored appliance, 5 shower-like ~10 kW, 10 unmonitored 2–4 kW), zero artefacts.
 
@@ -76,7 +76,7 @@ Each milestone is one sprint (~150–200 agent requests). Dependencies are hard 
 | M13 | Threshold freeze, final holdout & unseen homes | M12 | `done` |
 | M14 | Test suite, README, reproducibility & report pack | M13 | `done` |
 | M15 | Demo rehearsal & final acceptance | M14 | `done` |
-| **M16** | **Phase 2 — Dashboard insights & chart polish** | M15 | `todo` |
+| **M16** | **Phase 2 — Dashboard insights & chart polish** | M15 | `done` |
 | **M17** | **Phase 2 — Dashboard event detail & filters** | M16 | `todo` |
 | **M18** | **Phase 2 — Alert robustness: cooldown, retry, resolution notice** | M16 (parallel-safe with M17) | `todo` |
 | **M19** | **Phase 2 — Uncertainty statistics for reports (v1 supplementary)** | M15 | `todo` |
@@ -547,21 +547,36 @@ are sequential and must not start before M24 closes the v1.1 polish/report pack.
 
 ### M16 — Dashboard insights & chart polish
 **Goal:** make the frozen detector's reasoning visible and fix the visual rough edges.
-- Deliverables: updated `src/energy_anomaly/dashboard.py`, tests, refreshed screenshots.
+- Deliverables: updated `src/energy_anomaly/dashboard.py`, `tests/test_dashboard.py`,
+  `dashboard.stale_after_minutes` config, refreshed screenshots; `trigger_times` surfaced in
+  the data layer (`chart["triggers"]`).
 - Gates:
-  - [ ] **Score panel** under the usage chart: residual score line, alert threshold (13.0)
-        and recovery (6.5) lines, confirmation markers, shared x-axis; empty/short windows
-        handled
-  - [ ] **Band clamp:** expected ± spread band clipped at ≥ 0 kW for display (no negative
-        power band like the post-surge view in `demo_live_dashboard.png`)
-  - [ ] **Header/freshness polish:** "data may be stale" caption when last scored minute is
-        older than `dashboard.stale_after_minutes` (new config, default 60) or DB stale;
-        manual Refresh button beside the 30 s auto-refresh; UTC labels consistent
-  - [ ] Layout/accessibility check: single column wide, same 8-colour light palette, good
-        contrast, readable at 1280 px, no neon/gradients/custom CSS beyond `.streamlit` theme
-  - [ ] Tests updated/added (score traces + threshold lines, band ≥ 0, stale warning,
-        empty/short data); full `pytest` green
-  - [ ] Screenshots refreshed for active + resolved demo states in `reports/`; visual check
+  - [x] **Score panel:** `build_usage_figure` now uses a 2-row `make_subplots`
+        (shared x-axis, height 450): usage vs expected band on top; **Residual score** line,
+        **Alert threshold** dashed line (10.0 in tests / 13.0 in frozen demo), **Recovery
+        threshold** dotted line, right-edge annotations, and **Confirmation** diamond markers
+        at trigger times on the bottom panel; empty/unscored and single-point windows handled
+        (tested: score/trace/threshold values, trigger at 01:01 for the demo DB, annotation text)
+  - [x] **Band clamp:** lower band = `(expected - spread).clip(lower=0.0)`; test proves
+        expected 0.2 ± 0.5 renders lower = 0.0 (not -0.3); resolved demo screenshot
+        `reports/demo_live_dashboard.png` shows the band flat at 0 instead of dipping to -2 kW
+  - [x] **Header/freshness polish:** new `dashboard.stale_after_minutes: 60`; staleness =
+        pipeline cursor ahead of last stored score (or cursor present with no scores) →
+        `stale` block in `load_dashboard_data` (`stale`, `lag_minutes`, `reason`) rendered as
+        "**Data may be stale** — …"; manual **Refresh** button (columns header) beside 30 s
+        auto-refresh; UTC labels consistent. Tested: fresh lag 0.0, cursor +121 min → stale
+        with lag 121.0 & reason, relaxed limit clears it, unscored cursor → stale reason
+        "no scores"
+  - [x] Layout/accessibility check: wide single column retained, same 8-colour light palette
+        (theme/palette test passes), no custom CSS/gradients/neon, legend readable at 1280 px;
+        screenshots visually inspected
+  - [x] Tests updated/added: 4 new dashboard tests + Streamlit `AppTest` render with Refresh
+        button click (no exceptions); full **`pytest`: 133 passed**
+  - [x] Screenshots refreshed on frozen replay states: `reports/dashboard.png` (active surge:
+        usage + score panel with Alert 13.0 / Recovery 6.5, confirmation diamond at 11:31,
+        Refresh button) and `reports/demo_live_dashboard.png` (resolved, Alert Sent, band
+        clipped at 0); `reports/replay_demo_last.json` restored to live run after building the
+        active demo DB.
 
 ### M17 — Dashboard event detail & filters
 **Goal:** a manager can inspect one alert end-to-end from the dashboard.
@@ -751,12 +766,11 @@ the spent v1 holdout.
 | B2 | Telegram bot token + chat ID (BotFather) | M7 live test | **resolved 2026-12-31** — user filled `.env` (gitignored); live test sent, message_id 3, `sendPhoto`, DB `ok=1` |
 | B3 | Python 3.11+ environment with venv | M0 | **resolved 2026-12-31** — Python 3.15.3, `.venv/` created, all deps installed |
 | B4 | Confirmation that primary home has ≥ 12 months usable aggregate coverage | M1 | **resolved 2026-12-31** — House 1: 804,702 valid minutes (~559 days, 87.46 % coverage); fit slice 368.7 valid days |
-| P1 | Code licence choice for `LICENSE` (M22) | M22 | open — recommend **MIT**; ask user before committing |
-| P2 | Optional docs publishing (separate branch/wiki) | M24 | open — default keep `docs/` local-only (D36); only if user asks |
-| P3 | v2 adoption success criterion sign-off (M25) | M25 | open — proposed: ≥ +5 events recall at same ≤1 FA/day budget on ≥2 windows/homes, no FA/day or unseen-home regression |
+| P1 | Code licence choice for `LICENSE` (M22) | M22 | **resolved 2027-01-01 — user confirmed MIT licence** (D44) |
+| P2 | Optional docs publishing (separate branch/wiki) | M24 | **resolved 2027-01-01 — user confirmed keep `docs/` local-only** (D44) |
+| P3 | v2 adoption success criterion sign-off (M25) | M25 | **resolved 2027-01-01 — user accepted**: ≥ +5 events recall at same ≤1 FA/day budget on ≥2 windows/homes, no FA/day or unseen-home regression (D44) |
 
 Resolve blockers here as they clear, with date + how. Never ask for Telegram credentials before M7.
-Phase 2 defaults if user does not answer P1/P2: MIT licence, docs stay local.
 
 ---
 
@@ -784,6 +798,7 @@ Phase 2 defaults if user does not answer P1/P2: MIT licence, docs stay local.
 | 2027-01-01 | M14 | Rewrote README as self-contained guide (results, quick start, reproduce sequence, replay demo, dashboard, repo layout, data & limitations, attribution); created `reports/README.md` index; fixed `requirements.txt` (removed self-referential git editable line caught by clean-venv install); changed default replay window to 2015-02-12 11:27–11:36 (D41) and reran replay demo (10.31 kW vs 0.25 kW, alert 11:31, dry-run); refreshed dashboard screenshot; added `docs/spec.md` §11a deviations + D41/D42; clean temp venv pytest 129 passed; tracked-file/token hygiene scan clean | Clean venv `pytest`: 129 passed; `reports/replay_demo.log`, `reports/replay_demo_last.json`, `reports/dashboard.png` refreshed; requirements.txt fixed |
 | 2027-01-01 | M15 | Final timed live demo rehearsal (76.4 s, exit 0): `replay_demo.py --fresh --live --speed 30` → pending 11:30, **live Telegram alert 11:31 (message_id=4, sendPhoto, ok=1; 10.31 kW vs 0.25 kW, 41.3×)**, active 11:32, resolved 11:33; dashboard on live replay DB captured (Event #1 RESOLVED, Alert Sent → `reports/demo_live_dashboard.png`); offline dry-run fallback tested (27.1 s, exit 0, no network) with all fallback assets verified; wrote local `docs/demo-runbook.md`; README/reports index updated; all gates verified ticked; state closed at 16/16 | `reports/replay_demo.log`, `reports/replay_demo_last.json` (delivery_mode live, alert ok=1), `reports/demo_live_dashboard.png`, `reports/dashboard.png`, `reports/final_results.md`; 93 checked gates, 0 unticked |
 | 2027-01-01 | Phase 2 | User approved all improvement tracks; added Phase 2 milestones **M16–M27** (0/12 todo) with priority order: UX/alert robustness (M16–M18) → evaluation credibility & speed (M19–M21) → CI/licence/reproducibility/report (M22–M24) → v2 detection under fresh protocol (M25–M27); added immutability rule for v1.0-frozen outputs (D43) and open questions P1–P3 | `state.md` (Phase 2 section + table + blockers), `docs/decisions.md` D43; no code/data changed yet |
+| 2027-01-01 | Phase 2 / M16 | Confirmed P1 MIT, P2 docs local, P3 criteria (D44). Dashboard polish: score panel (residual score + alert 13.0/recovery 6.5 lines + confirmation diamonds), expected band clipped ≥0, `dashboard.stale_after_minutes=60` stale detection + "Data may be stale" message, Refresh button, caption wording; 4 new tests incl. Streamlit AppTest; refreshed active & resolved screenshots; v1 frozen files untouched | `pytest`: 133 passed; `reports/dashboard.png`, `reports/demo_live_dashboard.png` refreshed; `src/energy_anomaly/dashboard.py`, `config.yaml` |
 
 ---
 

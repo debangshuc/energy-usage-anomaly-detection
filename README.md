@@ -133,8 +133,12 @@ $env:ENERGY_ANOMALY_DB = "data/replay.db"   # optional demo DB; defaults to data
 .venv\Scripts\python.exe -m streamlit run src\energy_anomaly\dashboard.py
 ```
 
-Read-only (`mode=ro`), light neutral theme, auto-refresh every 30 s. Screenshot:
-`reports/dashboard.png` (frozen model, thresholds 13.0 / 6.5, active surge at 2015-02-12 11:31).
+Read-only (`mode=ro`), light neutral theme, auto-refresh every 30 s plus a manual **Refresh**
+button. The chart has two panels: usage vs expected ± spread (band clipped at ≥ 0 kW) on top,
+residual score vs the alert/recovery thresholds with confirmation diamonds below; a "Data may
+be stale" note appears when the pipeline cursor runs ahead of the last stored score
+(`dashboard.stale_after_minutes: 60`). Screenshots: `reports/dashboard.png` (active surge at
+2015-02-12 11:31) and `reports/demo_live_dashboard.png` (resolved, Alert Sent).
 
 ### Telegram credentials (optional)
 

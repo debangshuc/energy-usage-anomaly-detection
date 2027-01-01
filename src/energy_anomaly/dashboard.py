@@ -11,9 +11,11 @@ Design rules (docs/spec.md §9):
   calls any alert-sending or model-tuning code.
 * Minimal light theme: white/neutral panels, dark grey text, one muted green accent,
   restrained red for anomalies, grey gap bands, system sans-serif, no neon/gradients.
-* One page, single column: status header, usage chart, events & alerts table, DQ summary.
-* Auto-refresh every ``dashboard.refresh_seconds`` via ``st.fragment(run_every=...)``;
+* One page, single column: status header, usage + residual-score chart, events & alerts
+  table, DQ summary. Manual Refresh button plus ``dashboard.refresh_seconds`` auto-refresh;
   data is read fresh from SQLite on every refresh (no caching), so new rows appear.
+* The chart's lower panel shows the residual score against the alert/recovery thresholds
+  with confirmation markers; the expected band is clipped at 0 kW for display.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ import pandas as pd
 
 from energy_anomaly.alerts import DRY_RUN_ERROR
 from energy_anomaly.config import load_config, resolve_path
+from energy_anomaly.detector import trigger_times
 from energy_anomaly.store import ts_to_str
 
 # Restrained, light palette — keep in sync with .streamlit/config.toml.
@@ -163,11 +166,15 @@ def load_dashboard_data(
     db_path: str | Path,
     cfg: Mapping[str, Any] | None = None,
     chart_hours: float | None = None,
+    stale_after_minutes: float | None = None,
 ) -> dict[str, Any]:
     """Read everything the dashboard needs from SQLite (read-only, fresh each call)."""
     cfg = cfg or load_config()
     dcfg = cfg.get("dashboard") or {}
     hours = float(chart_hours if chart_hours is not None else dcfg.get("chart_hours", 24))
+    stale_after = float(
+        stale_after_minutes if stale_after_minutes is not None else dcfg.get("stale_after_minutes", 60)
+    )
     label = str((cfg.get("project") or {}).get("building_label", "Building"))
 
     result: dict[str, Any] = {
@@ -215,6 +222,30 @@ def load_dashboard_data(
         result["freshness"] = str(max_reading)
         result["last_scored"] = str(max_score) if max_score else None
         result["cursor"] = _meta(conn, "pipeline.cursor_ts")
+
+        # staleness = the scorer/pipeline cursor has moved ahead of the last stored score
+        stale_info: dict[str, Any] = {
+            "stale": False, "lag_minutes": None, "reason": None, "stale_after_minutes": stale_after,
+        }
+        cursor_val = result.get("cursor")
+        if cursor_val:
+            try:
+                cursor_ts = _naive(cursor_val)
+            except (TypeError, ValueError):
+                cursor_ts = None
+            if cursor_ts is not None:
+                if max_score:
+                    lag = (cursor_ts - _naive(max_score)).total_seconds() / 60.0
+                    stale_info["lag_minutes"] = round(lag, 1)
+                    if lag > stale_after:
+                        stale_info["stale"] = True
+                        stale_info["reason"] = (
+                            f"last score is {lag:.0f} min behind the pipeline cursor ({str(cursor_val)[:16]} UTC)"
+                        )
+                else:
+                    stale_info["stale"] = True
+                    stale_info["reason"] = "pipeline has processed readings but no scores are stored yet"
+        result["stale"] = stale_info
 
         alert_threshold = _meta(conn, "detector.alert_threshold", (cfg.get("detector") or {}).get("alert_threshold"))
         recovery_threshold = _meta(conn, "detector.recovery_threshold", (cfg.get("detector") or {}).get("recovery_threshold"))
@@ -293,12 +324,20 @@ def load_dashboard_data(
             e for e in events
             if _naive(e["onset_ts"]) <= anchor and (e.get("resolved_ts") is None or _naive(e["resolved_ts"]) >= win_start)
         ]
+        score_series = scores["score"].astype("float64") if "score" in scores else pd.Series(dtype="float64")
+        triggers: list[pd.Timestamp] = []
+        if alert_threshold is not None and len(score_series) and score_series.notna().any():
+            try:
+                triggers = list(trigger_times(score_series, float(alert_threshold), persistence=2))
+            except ValueError:
+                triggers = []
         result["chart"] = {
             "index": grid,
             "actual": actual,
             "expected": scores["expected_kw"].astype("float64") if "expected_kw" in scores else pd.Series(dtype="float64"),
             "spread": scores["spread_kw"].astype("float64") if "spread_kw" in scores else pd.Series(dtype="float64"),
-            "score": scores["score"].astype("float64") if "score" in scores else pd.Series(dtype="float64"),
+            "score": score_series,
+            "triggers": triggers,
             "gaps": gaps,
             "events": win_events,
             "window_start": str(win_start),
@@ -342,52 +381,62 @@ def load_dashboard_data(
 
 
 def build_usage_figure(chart: Mapping[str, Any]):
-    """Plotly figure: actual vs expected ± spread, gap bands, flagged event markers."""
+    """Two-panel Plotly figure: usage vs expected, and residual score vs thresholds."""
     import plotly.graph_objects as go
+    from plotly.subplots import make_subplots
 
     index: pd.DatetimeIndex = chart["index"]
     actual: pd.Series = chart["actual"]
     expected: pd.Series = chart["expected"]
     spread: pd.Series = chart["spread"]
+    score: pd.Series = chart.get("score", pd.Series(dtype="float64"))
     gaps = chart.get("gaps", [])
     events = chart.get("events", [])
+    triggers = list(chart.get("triggers", []) or [])
+    alert_t = chart.get("alert_threshold")
+    recovery_t = chart.get("recovery_threshold")
 
-    fig = go.Figure()
+    fig = make_subplots(
+        rows=2, cols=1, shared_xaxes=True, vertical_spacing=0.09,
+        row_heights=[0.66, 0.34], specs=[[{}], [{}]],
+    )
 
-    # expected band (upper trace filled down to lower trace)
+    # ---- top panel: expected ± spread band (clipped at 0 kW for display), actual, events
     if len(expected) and expected.notna().any():
-        lower = expected - spread
+        lower = (expected - spread).clip(lower=0.0)
         upper = expected + spread
         fig.add_trace(
             go.Scatter(
                 x=index, y=lower, mode="lines", line=dict(width=0, color=PALETTE["accent"]),
-                hoverinfo="skip", showlegend=False,
-            )
+                hoverinfo="skip", showlegend=False, name="Expected ± spread (lower)",
+            ),
+            row=1, col=1,
         )
         fig.add_trace(
             go.Scatter(
                 x=index, y=upper, mode="lines", line=dict(width=0, color=PALETTE["accent"]),
                 fill="tonexty", fillcolor=BAND_FILL, name="Expected ± spread", hoverinfo="skip",
-            )
+            ),
+            row=1, col=1,
         )
         fig.add_trace(
             go.Scatter(
                 x=index, y=expected, mode="lines", line=dict(color=PALETTE["accent"], width=1.8),
                 name="Expected", hovertemplate="Expected %{y:.2f} kW<extra></extra>",
-            )
+            ),
+            row=1, col=1,
         )
 
-    # actual line (NaN breaks the line at missing minutes)
     if len(actual):
         fig.add_trace(
             go.Scatter(
                 x=index, y=actual, mode="lines", connectgaps=False,
                 line=dict(color=PALETTE["text"], width=1.1),
                 name="Actual", hovertemplate="Actual %{y:.2f} kW<extra></extra>",
-            )
+            ),
+            row=1, col=1,
         )
 
-    # flagged event markers (restrained red), labelled with event id
     first = True
     for ev in events:
         peak_ts = _naive(ev.get("peak_ts") or ev["onset_ts"])
@@ -404,11 +453,71 @@ def build_usage_figure(chart: Mapping[str, Any]):
                 textfont=dict(size=10, color=PALETTE["anomaly"]),
                 name="Flagged surge", showlegend=first,
                 hovertemplate=f"Event #{int(ev['id'])}<br>Peak %{{y:.2f}} kW{mult_txt}<extra></extra>",
-            )
+            ),
+            row=1, col=1,
         )
         first = False
 
-    # gap bands
+    # ---- bottom panel: residual score vs alert / recovery thresholds + confirmations
+    score_present = score is not None and len(score) and score.notna().any()
+    if score_present:
+        fig.add_trace(
+            go.Scatter(
+                x=index, y=score, mode="lines", line=dict(color=PALETTE["muted"], width=1.2),
+                name="Residual score", hovertemplate="Score %{y:.1f}<extra></extra>",
+            ),
+            row=2, col=1,
+        )
+        x_line = [index[0], index[-1]] if len(index) else []
+        if alert_t is not None and len(x_line) == 2:
+            t_val = float(alert_t)
+            fig.add_trace(
+                go.Scatter(
+                    x=x_line, y=[t_val, t_val], mode="lines",
+                    line=dict(color=PALETTE["anomaly"], width=1.0, dash="dash"),
+                    name=f"Alert threshold {t_val:.1f}", showlegend=False, hoverinfo="skip",
+                ),
+                row=2, col=1,
+            )
+            fig.add_annotation(
+                x=index[-1], y=t_val, xref="x2", yref="y2", text=f"Alert {t_val:.1f}",
+                showarrow=False, xanchor="right", yanchor="bottom",
+                font=dict(size=10, color=PALETTE["anomaly"]),
+            )
+        if recovery_t is not None and len(x_line) == 2:
+            r_val = float(recovery_t)
+            fig.add_trace(
+                go.Scatter(
+                    x=x_line, y=[r_val, r_val], mode="lines",
+                    line=dict(color=PALETTE["accent"], width=1.0, dash="dot"),
+                    name=f"Recovery threshold {r_val:.1f}", showlegend=False, hoverinfo="skip",
+                ),
+                row=2, col=1,
+            )
+            fig.add_annotation(
+                x=index[-1], y=r_val, xref="x2", yref="y2", text=f"Recovery {r_val:.1f}",
+                showarrow=False, xanchor="right", yanchor="top",
+                font=dict(size=10, color=PALETTE["accent"]),
+            )
+        if triggers:
+            trig_y = [float(score.loc[t]) if t in score.index else float("nan") for t in triggers]
+            fig.add_trace(
+                go.Scatter(
+                    x=list(triggers), y=trig_y, mode="markers",
+                    marker=dict(color=PALETTE["anomaly"], size=7, symbol="diamond"),
+                    name="Confirmation",
+                    hovertemplate="Confirmed %{x|%d %b %H:%M}<br>Score %{y:.1f}<extra></extra>",
+                ),
+                row=2, col=1,
+            )
+    else:
+        fig.add_annotation(
+            x=0.5, y=0.16, xref="paper", yref="paper",
+            text="No score data in this window yet.", showarrow=False,
+            font=dict(size=11, color=PALETTE["muted"]),
+        )
+
+    # gap bands (span both panels)
     shapes = []
     for (g0, g1) in gaps:
         shapes.append(
@@ -418,20 +527,25 @@ def build_usage_figure(chart: Mapping[str, Any]):
             )
         )
 
+    axis_font = dict(size=11, color=PALETTE["muted"])
     fig.update_layout(
-        height=340,
-        margin=dict(l=8, r=8, t=34, b=8),
+        height=450,
+        margin=dict(l=8, r=8, t=44, b=8),
         paper_bgcolor=PALETTE["background"],
         plot_bgcolor=PALETTE["background"],
         font=dict(family=FONT_FAMILY, size=12, color=PALETTE["text"]),
         hovermode="x unified",
         shapes=shapes,
-        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0,
+        legend=dict(orientation="h", yanchor="bottom", y=1.04, xanchor="right", x=1.0,
                     font=dict(size=11, color=PALETTE["muted"]), bgcolor="rgba(0,0,0,0)"),
-        xaxis=dict(showgrid=False, tickformat="%d %b\n%H:%M", tickfont=dict(size=11, color=PALETTE["muted"]),
-                   linecolor=PALETTE["grid"], zeroline=False),
+        xaxis=dict(showgrid=False, showticklabels=False, zeroline=False, linecolor=PALETTE["grid"]),
+        xaxis2=dict(showgrid=False, tickformat="%d %b\n%H:%M", tickfont=axis_font,
+                    linecolor=PALETTE["grid"], zeroline=False),
         yaxis=dict(title=dict(text="Power (kW)", font=dict(size=11, color=PALETTE["muted"])),
-                   gridcolor=PALETTE["grid"], zeroline=False, tickfont=dict(size=11, color=PALETTE["muted"])),
+                   gridcolor=PALETTE["grid"], zeroline=False, tickfont=axis_font),
+        yaxis2=dict(title=dict(text="Score", font=dict(size=11, color=PALETTE["muted"])),
+                    gridcolor=PALETTE["grid"], zeroline=False, tickfont=axis_font),
+        annotations=list(fig.layout.annotations) if fig.layout.annotations else [],
     )
     return fig
 
@@ -449,7 +563,12 @@ def _render_streamlit() -> None:
 
     def render() -> None:
         data = load_dashboard_data(db_path, cfg)
-        st.subheader("Energy surge monitor")
+        title_col, refresh_col = st.columns([6, 1], vertical_alignment="bottom")
+        with title_col:
+            st.subheader("Energy surge monitor")
+        with refresh_col:
+            # reading is uncached, so a click simply re-runs this fragment and reads fresh rows
+            st.button("Refresh", key="dashboard_refresh", help="Reload from SQLite now", width="stretch")
         st.caption(f"{data['building_label']} · {Path(data['db_path']).name}")
         if not data["has_data"]:
             st.info(data.get("message", "No data yet."))
@@ -479,13 +598,20 @@ def _render_streamlit() -> None:
             bits.append(f"recovery {th['recovery']:.2f}")
         if bits:
             st.caption(" · ".join(bits))
+        stale = data.get("stale") or {}
+        if stale.get("stale"):
+            st.markdown(f"**Data may be stale** — {stale.get('reason')}.")
 
-        st.markdown("#### Usage — actual vs expected")
+        st.markdown("#### Usage & score — actual vs expected")
         fig = build_usage_figure(data["chart"])
         st.plotly_chart(fig, width="stretch", config={"displayModeBar": False})
         chart = data["chart"]
         gap_note = f" · {len(chart['gaps'])} gap band(s) shown in grey" if chart.get("gaps") else ""
-        st.caption(f"Window: {chart['window_start'][:16]} → {chart['window_end'][:16]} UTC{gap_note}")
+        st.caption(
+            f"Window: {chart['window_start'][:16]} → {chart['window_end'][:16]} UTC{gap_note} · "
+            "lower panel: residual score vs alert (dashed) / recovery (dotted) thresholds; "
+            "diamonds mark confirmations"
+        )
 
         st.markdown("#### Events & alerts")
         events_df = data["events_table"]

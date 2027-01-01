@@ -243,6 +243,112 @@ def test_figure_has_band_actual_markers_and_gap_shapes(tmp_path):
     assert np.isnan(y).sum() == 6
 
 
+def test_figure_score_panel_thresholds_and_confirmation_markers(tmp_path):
+    db = _build_demo_db(tmp_path / "demo.db", status="ACTIVE", with_gap=True)
+    data = dashboard.load_dashboard_data(db, _cfg(tmp_path))
+    chart = data["chart"]
+    # demo DB: scores are ~33.3 at minutes 60,61,62 (threshold 10, persistence 2) -> trigger at 01:01
+    assert [str(t) for t in chart["triggers"]] == ["2024-01-01 01:01:00"]
+    fig = dashboard.build_usage_figure(chart)
+    by_name = {tr.name: tr for tr in fig.data if tr.name}
+    for name in ("Residual score", "Alert threshold 10.0", "Recovery threshold 5.0", "Confirmation"):
+        assert name in by_name, name
+    np.testing.assert_allclose(
+        np.asarray(by_name["Residual score"].y, dtype="float64"), chart["score"].to_numpy(), equal_nan=True
+    )
+    assert list(by_name["Alert threshold 10.0"].y) == [10.0, 10.0]
+    assert list(by_name["Recovery threshold 5.0"].y) == [5.0, 5.0]
+    assert list(by_name["Confirmation"].x) == [pd.Timestamp("2024-01-01 01:01:00")]
+    assert float(by_name["Confirmation"].y[0]) == pytest.approx(33.333, abs=0.01)
+
+    assert fig.layout.yaxis.title.text == "Power (kW)"
+    assert fig.layout.yaxis2.title.text == "Score"
+    assert fig.layout.height == 450
+    ann = [str(a.text) for a in fig.layout.annotations]
+    assert any("Alert 10.0" in t for t in ann) and any("Recovery 5.0" in t for t in ann)
+
+
+def test_expected_band_clipped_at_zero_no_score_and_single_point(tmp_path):
+    idx = pd.date_range("2024-01-01", periods=3, freq="1min")
+    chart = {
+        "index": idx,
+        "actual": pd.Series([0.1, 0.2, 0.1], index=idx),
+        "expected": pd.Series([0.2, 0.2, 0.2], index=idx),
+        "spread": pd.Series([0.5, 0.5, 0.5], index=idx),
+        "score": pd.Series(dtype="float64"),
+        "triggers": [], "gaps": [], "events": [],
+        "alert_threshold": None, "recovery_threshold": None,
+        "window_start": "x", "window_end": "y",
+    }
+    fig = dashboard.build_usage_figure(chart)
+    lower = [tr for tr in fig.data if tr.name == "Expected ± spread (lower)"][0]
+    assert list(lower.y) == [0.0, 0.0, 0.0]  # 0.2 - 0.5 clipped at 0, not negative
+    upper = [tr for tr in fig.data if tr.name == "Expected ± spread"][0]
+    np.testing.assert_allclose(np.asarray(upper.y, dtype="float64"), [0.7, 0.7, 0.7])
+    names = [tr.name for tr in fig.data]
+    assert "Residual score" not in names and "Alert threshold 10.0" not in names
+    assert any("No score data" in str(a.text) for a in fig.layout.annotations)
+
+    # single-point window does not crash
+    idx1 = pd.date_range("2024-01-01", periods=1, freq="1min")
+    one = dict(chart)
+    one.update({
+        "index": idx1,
+        "actual": pd.Series([0.1], index=idx1),
+        "expected": pd.Series([0.2], index=idx1),
+        "spread": pd.Series([0.05], index=idx1),
+    })
+    fig1 = dashboard.build_usage_figure(one)
+    assert "Actual" in [tr.name for tr in fig1.data]
+
+
+def test_staleness_detection(tmp_path):
+    db = _build_demo_db(tmp_path / "demo.db", status="RESOLVED", with_gap=False)
+    fresh = dashboard.load_dashboard_data(db, _cfg(tmp_path))
+    assert fresh["stale"]["stale"] is False
+    assert fresh["stale"]["stale_after_minutes"] == 60.0
+    assert fresh["stale"]["lag_minutes"] == pytest.approx(0.0)
+
+    conn = connect(db)
+    with conn:
+        set_meta(conn, "pipeline.cursor_ts", "2024-01-01 04:00:00")  # last score is 01:59 -> 121 min behind
+    conn.close()
+    stale = dashboard.load_dashboard_data(db, _cfg(tmp_path))
+    assert stale["stale"]["stale"] is True
+    assert stale["stale"]["lag_minutes"] == pytest.approx(121.0)
+    assert "behind the pipeline cursor" in stale["stale"]["reason"]
+    relaxed = dashboard.load_dashboard_data(db, _cfg(tmp_path), stale_after_minutes=180)
+    assert relaxed["stale"]["stale"] is False
+
+    # processed readings but no scores at all -> stale with an explicit reason
+    db2 = tmp_path / "unscored.db"
+    init_db(db2)
+    conn2 = connect(db2)
+    with conn2:
+        insert_readings(conn2, [("2024-01-01 00:00:00", 0.3, 0), ("2024-01-01 00:01:00", 0.3, 0)])
+        set_meta(conn2, "pipeline.cursor_ts", "2024-01-01 00:01:00")
+    conn2.close()
+    d2 = dashboard.load_dashboard_data(db2, _cfg(tmp_path))
+    assert d2["last_scored"] is None
+    assert d2["stale"]["stale"] is True and "no scores" in d2["stale"]["reason"]
+
+
+def test_streamlit_app_renders_with_refresh_button(tmp_path, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    db = _build_demo_db(tmp_path / "app.db", status="ACTIVE", with_gap=False)
+    monkeypatch.setenv("ENERGY_ANOMALY_DB", str(db))
+    at = AppTest.from_file(str(REPO_ROOT / "src" / "energy_anomaly" / "dashboard.py"), default_timeout=30)
+    at.run()
+    assert not at.exception
+    assert any(b.label == "Refresh" for b in at.button)
+    assert any("Surge active" in m.value for m in at.markdown)
+    # clicking Refresh re-reads the DB without error
+    if at.button:
+        at.button[0].click().run()
+        assert not at.exception
+
+
 def test_figure_works_with_actual_only(tmp_path):
     db = tmp_path / "raw.db"
     init_db(db)
