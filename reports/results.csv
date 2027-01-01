@@ -1,0 +1,4 @@
+detector,role,alert_threshold,recovery_threshold,budget_met,n_events,detected,missed,recall,false_alarms,false_alarms_per_day,median_delay_min,triggers_total
+seasonal_profile,main detector until M12 adds the GBM expected-usage model,310.4469,155.2235,True,60,0,60,0.0,0,0.0,,0
+baseline_rolling_zscore,baseline: calendar-blind rolling z-score (60-min trailing window),15.5,7.75,True,60,8,52,0.1333,56,0.9032,1.0,64
+baseline_seasonal_profile,baseline: seasonal-profile threshold without ML (identical to main before M12),310.4469,155.2235,True,60,0,60,0.0,0,0.0,,0

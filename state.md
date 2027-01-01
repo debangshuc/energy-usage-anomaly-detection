@@ -5,9 +5,10 @@
 > This file is the single source of truth for **how much is done and what is left**.
 
 - **Last updated:** 2027-01-01
-- **Current milestone:** M11 — Evaluation harness: split protocol, metrics & baselines
-- **Overall progress:** 11 / 16 milestones done (M0–M10 done; M11 next)
-- **Next action:** start M11 — `scripts/evaluate.py` + evaluation module: enforce chronological split, reuse `evaluate_triggers` (within 5 min + overlap) for event recall / FA per day / delay; implement rolling z-score and seasonal-profile-only baselines tuned to the same ≤1 FA/day budget; re-tune the main detector on the real tune-slice injection manifest (replacing provisional M5 tuning); results table in `reports/results.*`; holdout untouched until M13
+- **Current milestone:** M12 — Gradient-boosted expected-usage model & comparison
+- **Overall progress:** 12 / 16 milestones done (M0–M11 done; M12 next)
+- **Next action:** start M12 — `model.py` GBM expected-usage model (HistGradientBoosting/LightGBM) trained on the fit slice with calendar + lag/rolling features (`features.make_features`), leakage test, scored on the tune slice with threshold tuned to the same ≤ 1 FA/day budget, compared against both baselines (keep simpler model if GBM does not clearly win), model artifact + version in `meta`, feature importance & results table in `reports/`
+- **M11 tuning outcome to keep in mind:** main seasonal-profile detector now has T=310.45 → 0/60 recall at 0 FA/day; rolling z-score baseline gets 8/60 (13.3%) at 0.903 FA/day. The honest comparison is that the profile-only score is too noisy at the ≤1 FA/day budget; M12's GBM must be judged against the rolling baseline (13.3% at 0.903/day).
 
 ---
 
@@ -63,7 +64,7 @@ Each milestone is one sprint (~150–200 agent requests). Dependencies are hard 
 | M8 | Minute pipeline, scheduler & accelerated replay clock | M7 | `done` |
 | M9 | Minimal Streamlit dashboard | M8 (needs M3) | `done` |
 | M10 | Anomaly injection engine (real appliance-profile replay) | M2, M3 | `done` |
-| M11 | Evaluation harness: split protocol, metrics & baselines | M5, M10 | `todo` |
+| M11 | Evaluation harness: split protocol, metrics & baselines | M5, M10 | `done` |
 | M12 | Gradient-boosted expected-usage model & comparison | M11 | `todo` |
 | M13 | Threshold freeze, final holdout & unseen homes | M12 | `todo` |
 | M14 | Test suite, README, reproducibility & report pack | M13 | `todo` |
@@ -326,15 +327,43 @@ provided both branches merge back before M13. Keep file ownership disjoint.
 
 ### M11 — Evaluation harness: split protocol, metrics & baselines
 **Goal:** frozen, reproducible numbers: event recall, false alarms/day, detection delay.
-- Deliverables: `scripts/evaluate.py`, baseline implementations (rolling z-score,
-  seasonal-profile-only), results table in `reports/results.*`.
+- Deliverables: `src/energy_anomaly/evaluation.py`, `scripts/evaluate.py`,
+  `baselines.rolling` + `evaluation.results_*` config, `tests/test_evaluation.py`,
+  `reports/results.json`, `reports/results.csv`, `reports/results.md`,
+  `reports/baseline_comparison.png`.
 - Gates:
-  - [ ] Chronological split defined in config (fit / tune / holdout) and enforced in code
-  - [ ] Event is "detected" if a confirmed alert occurs within 5 min of onset and overlaps it
-  - [ ] False alarm = ACTIVE alert overlapping no injected event; reported per day
-  - [ ] Metrics unit-tested on hand-crafted cases (miss, late, false alarm, long event)
-  - [ ] Both baselines tuned to the same ≤ 1 FA/day budget as the main detector
-  - [ ] Holdout slice is untouched by tuning (verified by config/notes)
+  - [x] Chronological split enforced: `chronological_slices` validates
+        `data_start < fit_end < tune_end <= data_end`, returns end-exclusive
+        fit/tune/holdout; bad configs raise `EvaluationError` (tested); tune-injection
+        loader rejects events outside tune or before fit_end
+  - [x] Event detected only if trigger in `[onset, min(onset+5min, end)]`: hand-crafted
+        tests cover boundary (onset+5 detected incl., onset+6 inside a 20-min event not
+        detected and not FA, trigger before onset → FA); `metrics_from_triggers` wraps
+        `detector.evaluate_triggers`
+  - [x] False alarm = trigger overlapping no injected event window, reported per day:
+        `false_alarms_per_day = FA / days` tested (1 FA over 2 days = 0.5/day; late trigger
+        inside long event not FA; extra trigger inside an event not FA)
+  - [x] Metrics unit-tested on hand-crafted miss / late / false alarm / long event cases
+        (`tests/test_evaluation.py`, 11 tests) + `evaluate_scores` consistency test
+  - [x] Both baselines tuned to the same ≤1 FA/day budget (same grid rule, persistence 2,
+        5-min window): actual tune run (62.0 days, 87,695 valid min, 60 real injections):
+        - `seasonal_profile` (main for now): T=310.45, recall 0/60 (0.0%), 0 FA/day → 0 FA
+        - `baseline_rolling_zscore`: T=15.50, recall 8/60 (13.3%), 56 FA = 0.903/day, delay 1.0
+        - `baseline_seasonal_profile`: identical to main until M12 adds GBM (documented)
+        Profile score note: cheapest point with any detection is T=60.15 → 3/60 at
+        1.35 FA/day (above budget) — profile-only score is too noisy at this budget
+  - [x] Holdout untouched by tuning: `ensure_tuning_slice("holdout")` raises EvaluationError
+        ("frozen until M13"); results.json `tuned_on="tune"`, `holdout_used=false`,
+        manifest reference `reports/injections/tune_manifest.json` only; committed-results
+        test enforces these; progress log entry records it
+  - [x] DB meta updated from real tune: `detector.alert_threshold=310.4469`,
+        `recovery=155.2235`, `provisional=False`, `evaluation.tuned_slice=tune`,
+        `holdout_used=False`, `tuned_at=2027-01-01T08:33:25Z`
+  - [x] `pytest`: 114 passed (11 new evaluation tests)
+- **Risk to revisit (M12/M15):** retuned threshold 310.45 > 132.3 (score of the M8 demo
+  replay surge at 2015-01-06 09:47), so that old replay window no longer alerts under fresh
+  thresholds. M12's GBM + re-tune (M13 freeze) must pick a new demo window/surge for M15;
+  the M8 logs/screenshot stay as historical evidence.
 
 ### M12 — Gradient-boosted expected-usage model & comparison
 **Goal:** HistGradientBoosting (or LightGBM) expected-usage model vs the baselines.
@@ -411,6 +440,7 @@ Resolve blockers here as they clear, with date + how. Never ask for Telegram cre
 | 2026-12-31 | M8 | Added `pipeline.py` (Pipeline.run_once, Live/Replay/Fixed clocks, expected-model loader, `prepare_replay_db`, crash-safe pending-alert recovery before cursor advance), `scripts/replay_demo.py`, `scripts/scheduler.py` (APScheduler; fixed per-tick thread-local SQLite connection), CLI `run-once`, `pipeline:`/`replay:` config, 10 pipeline tests; dry-run now marks `error='dry_run (not sent)'`; ran real replay + scheduler + resume evidence | `pytest`: 83 passed; real replay 09:43→09:50: 1 event + 1 dry-run alert at 09:47; scheduler 8 ticks log; resume run delivered alert after re-run; `reports/replay_demo.log`, `reports/scheduler_dry_run.log`, `reports/replay_resume.log` |
 | 2027-01-01 | M9 | Added read-only Streamlit dashboard (`dashboard.py`: ro SQLite loader, Plotly actual/expected band + event markers + gap bands, 10-col events/alerts table, DQ metrics, `st.fragment` auto-refresh), light minimal `.streamlit/config.toml`, `dashboard.chart_hours` config, 10 dashboard tests; demo replay to ACTIVE state at 09:47 and rendered screenshot via system Chrome/Playwright + AppTest | `pytest`: 93 passed; `reports/dashboard.png` (Surge active, Event #1 10.36 kW vs 0.23 kW, Alert Dry-run, 87.5% coverage); read-only + no-sending tests pass |
 | 2027-01-01 | M10 | Added `injection.py` (real appliance-episode extraction → 12,334-episode pool, tier-stratified selection in tune/holdout, fit-slice guard, apply, manifest round-trip, artifacts writer), `scripts/inject.py`, `injection:` config, 10 tests; fixed inclusive duration tiers and forward-window baseline check caught by tests; generated 60-event manifests + CSVs + summary + sanity plot | `pytest`: 103 passed; `reports/injections/` (tune/holdout manifests 60 events each, all 9 tier cells 6–7); `reports/injection_sanity.png` |
+| 2027-01-01 | M11 | Added `evaluation.py` (split/guard, metrics_from_triggers, rolling z-score baseline, profile scoring, tune evaluation orchestration, DB meta update, reports writer + comparison plot), `scripts/evaluate.py`, `baselines.rolling`/`evaluation.results_*` config, 11 tests; ran tune evaluation on real 60-event manifest (holdout NOT touched): main profile T=310.45 0/60 recall 0 FA/day, rolling z-score T=15.50 8/60 (13.3%) 0.903 FA/day, profile baseline identical; updated DB meta & wrote results files | `pytest`: 114 passed; `reports/results.{json,csv,md}`, `reports/baseline_comparison.png`; meta `detector.provisional=False`, `evaluation.holdout_used=False`, `tuned_slice=tune` |
 
 ---
 

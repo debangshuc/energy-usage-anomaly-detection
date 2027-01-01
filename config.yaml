@@ -74,6 +74,16 @@ evaluation:
   target_false_alarms_per_day: 1.0
   injection_min_events_per_slice: 50
   seed: 42
+  results_json: "reports/results.json"
+  results_csv: "reports/results.csv"
+  results_md: "reports/results.md"
+  comparison_plot: "reports/baseline_comparison.png"
+
+baselines:
+  rolling:                               # rolling z-score baseline (no calendar awareness)
+    window_minutes: 60                   # trailing window of past readings (shifted by 1 min)
+    min_periods: 30
+    std_floor_kw: 0.02                   # avoid dividing by ~zero in quiet periods
 
 injection:
   # Real appliance-profile replay at contextually unusual times (M10, docs/spec.md §7).

@@ -12,11 +12,12 @@ one explainable Telegram alert per surge to the building manager.
 
 ## Status
 
-M0–M10 done (scaffold, REFIT acquisition, 1-min cleaning, SQLite store, causal features +
+M0–M11 done (scaffold, REFIT acquisition, 1-min cleaning, SQLite store, causal features +
 seasonal-profile baseline, residual scoring + provisional threshold tuning, event lifecycle
 and alert payload, Telegram delivery + dry-run, minute pipeline + scheduler + replay clock,
-minimal Streamlit dashboard, real appliance-profile anomaly injection). Next up: M11
-(evaluation harness, metrics and baselines) — see `state.md` for the live table.
+minimal Streamlit dashboard, real appliance-profile anomaly injection, tune-slice
+evaluation harness with baselines). Next up: M12 (gradient-boosted expected-usage model) —
+see `state.md` for the live table.
 
 ## Dashboard
 
