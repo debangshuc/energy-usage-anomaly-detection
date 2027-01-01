@@ -308,9 +308,25 @@ def test_published_results_respect_holdout_guard():
     assert payload["tune_slice"]["injection_manifest"].endswith("tune_manifest.json")
     assert payload["tune_slice"]["n_injected_events"] >= cfg["evaluation"]["injection_min_events_per_slice"]
     # every detector row has tuned its own threshold to the same budget
-    assert set(payload["scores"]) == {"seasonal_profile", "baseline_rolling_zscore", "baseline_seasonal_profile"}
+    expected_detectors = {"gradient_boosting", "baseline_rolling_zscore", "baseline_seasonal_profile"}
+    if "seasonal_profile" in payload["scores"] and "gradient_boosting" not in payload["scores"]:
+        # pre-M12 fallback shape (no GBM artifact yet)
+        expected_detectors = {"seasonal_profile", "baseline_rolling_zscore", "baseline_seasonal_profile"}
+    assert set(payload["scores"]) == expected_detectors
+    assert set(payload["detector_order"]) == expected_detectors
+    assert payload["main_detector"] in expected_detectors
     for row in payload["scores"].values():
         assert row["alert_threshold"] > 0
         assert row["budget_met"] is True
         assert row["false_alarms_per_day"] <= payload["target_false_alarms_per_day"] + 1e-9
     assert payload["target_false_alarms_per_day"] == cfg["evaluation"]["target_false_alarms_per_day"]
+    # M12: the GBM is evaluated, has feature importance + expected-quality diagnostics,
+    # and the decision text is recorded
+    assert "gradient_boosting" in payload["scores"]
+    assert payload["model"]["type"] in {"gradient_boosting", "seasonal_profile"}
+    assert payload["model"]["decision"]
+    assert payload["expected_model_quality"] is not None
+    assert payload["feature_importance"] is not None
+    assert {r["feature"] for r in payload["feature_importance"]} == set(cfg["model"]["features"])
+    assert (REPO_ROOT / "reports" / "feature_importance.csv").exists()
+    assert (REPO_ROOT / "reports" / "feature_importance.png").exists()

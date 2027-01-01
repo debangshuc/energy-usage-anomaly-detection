@@ -5,10 +5,10 @@
 > This file is the single source of truth for **how much is done and what is left**.
 
 - **Last updated:** 2027-01-01
-- **Current milestone:** M12 — Gradient-boosted expected-usage model & comparison
-- **Overall progress:** 12 / 16 milestones done (M0–M11 done; M12 next)
-- **Next action:** start M12 — `model.py` GBM expected-usage model (HistGradientBoosting/LightGBM) trained on the fit slice with calendar + lag/rolling features (`features.make_features`), leakage test, scored on the tune slice with threshold tuned to the same ≤ 1 FA/day budget, compared against both baselines (keep simpler model if GBM does not clearly win), model artifact + version in `meta`, feature importance & results table in `reports/`
-- **M11 tuning outcome to keep in mind:** main seasonal-profile detector now has T=310.45 → 0/60 recall at 0 FA/day; rolling z-score baseline gets 8/60 (13.3%) at 0.903 FA/day. The honest comparison is that the profile-only score is too noisy at the ≤1 FA/day budget; M12's GBM must be judged against the rolling baseline (13.3% at 0.903/day).
+- **Current milestone:** M13 — Threshold freeze, final holdout & unseen homes
+- **Overall progress:** 13 / 16 milestones done (M0–M12 done; M13 next)
+- **Next action:** start M13 — freeze GBM + thresholds (T=13.0 / recovery 6.5, model `hist-gbm-v1`) and tag/attest BEFORE touching holdout; single final holdout evaluation using `reports/injections/holdout_manifest.json` (60 events) + clean holdout real-flag hand-check (≥20 flags); score frozen model on unseen REFIT Homes 2 & 5 (per-home recall / FA per day); write final results table/figures
+- **M12 outcome to keep in mind:** GBM main 9/60 (15.0%) at 0.968 FA/day vs rolling baseline 8/60 (13.3%) at 0.903 FA/day and seasonal profile 0/60 — narrow win, documented (D39); expected-usage accuracy is better than profile (MAE 0.305 vs 0.342, median AE 0.063 vs 0.071 kW). Old replay demo window 2015-01-06 09:43–09:50 no longer alerts under GBM T=13 (pending 09:46 cancelled 09:47) — M15 must choose a new demo window.
 
 ---
 
@@ -65,7 +65,7 @@ Each milestone is one sprint (~150–200 agent requests). Dependencies are hard 
 | M9 | Minimal Streamlit dashboard | M8 (needs M3) | `done` |
 | M10 | Anomaly injection engine (real appliance-profile replay) | M2, M3 | `done` |
 | M11 | Evaluation harness: split protocol, metrics & baselines | M5, M10 | `done` |
-| M12 | Gradient-boosted expected-usage model & comparison | M11 | `todo` |
+| M12 | Gradient-boosted expected-usage model & comparison | M11 | `done` |
 | M13 | Threshold freeze, final holdout & unseen homes | M12 | `todo` |
 | M14 | Test suite, README, reproducibility & report pack | M13 | `todo` |
 | M15 | Demo rehearsal & final acceptance | M14 | `todo` |
@@ -367,15 +367,43 @@ provided both branches merge back before M13. Keep file ownership disjoint.
 
 ### M12 — Gradient-boosted expected-usage model & comparison
 **Goal:** HistGradientBoosting (or LightGBM) expected-usage model vs the baselines.
-- Deliverables: `model.py` train/predict, model artifact + version, comparison table,
-  feature-importance/short error analysis.
+- Deliverables: `src/energy_anomaly/model.py` (`GradientBoostExpectedModel`,
+  `train_gradient_boost_model`, save/load), `scripts/train_gbm.py`, `model:` config block,
+  `tests/test_model.py`, pipeline GBM loading/history branch, updated `evaluation.py` /
+  `scripts/evaluate.py` + reports, DB meta model keys.
 - Gates:
-  - [ ] Trained on fit slice with calendar + lag/rolling features only (leakage test passes)
-  - [ ] Scored on tune slice with threshold tuned to the same budget
-  - [ ] Beats or matches both baselines on event recall at equal FA/day; decision either way
-        is documented (keep simpler model if GBM does not clearly win)
-  - [ ] Training reproducible (seed, pinned env); artifact version stored in `meta`
-  - [ ] Results table + feature importance saved to `reports/`
+  - [x] Trained on fit slice with calendar + lag/rolling features only, leakage test
+        passes: 440,661 train rows (first 85% of fit) + 87,082 calibration rows (last 15%),
+        all before `split.fit_end` (2014-11-30 23:59); features `minute_of_day, slot,
+        weekday, is_weekend, slot_key, lag_60, rolling_mean_60, rolling_std_60` (D38);
+        tests: mutating future values leaves earlier predictions unchanged, mutating the
+        current reading leaves same-row expected/spread unchanged; spread fit only on
+        fit-calibration residuals (189/192 slot+MAD, 3 global)
+  - [x] Scored on tune slice with threshold tuned to the same ≤1 FA/day budget:
+        T=13.00, recovery 6.50, recall 9/60 (15.0%), 60 FA = 0.968 FA/day, median delay 1.0
+  - [x] Beats/matches both baselines on event recall at equal budget: rolling z-score
+        8/60 (13.3%) at 0.903 FA/day; seasonal profile 0/60 (0.000/day); decision = keep
+        GBM as main (D39, recorded in results.json/md + DB meta) — margin is narrow
+        (+1 event, +0.065 FA/day) and documented honestly. Clean-tune expected accuracy:
+        GBM MAE 0.3048 / median AE 0.0625 / RMSE 0.8499 / bias +0.1394 kW vs profile
+        0.3420 / 0.0708 / 0.9261 / +0.2863 kW
+  - [x] Training reproducible (seed 42, fixed params, early_stopping false; test: two runs
+        give bit-identical predictions & calibration stats); artifact `artifacts/gbm_model
+        .joblib` + meta JSON (gitignored); DB meta `model.type=gradient_boosting`,
+        `model.version=hist-gbm-v1`, `model.artifact_path`, `model.trained_at`,
+        `model.training`; pipeline loads GBM from DB history (test matches offline
+        predictions exactly, scores tagged `hist-gbm-v1`)
+  - [x] Results table + feature importance saved: `reports/results.{json,csv,md}`,
+        `reports/baseline_comparison.png`, `reports/model_training.json`,
+        `reports/feature_importance.{csv,png}` — top features rolling_mean_60 (+0.1625 kW),
+        rolling_std_60 (+0.0308), minute_of_day (+0.0162), lag_60 (+0.0024), slot_key
+        (+0.0006); threshold curves for all detectors in results.json
+  - [x] `pytest`: 122 passed (8 new model tests: fit-slice metadata, determinism, spread
+        rule, causality, save/load, pipeline DB-history branch, expected quality & FI)
+- **Demo note:** re-running `replay_demo.py --fresh` on 2015-01-06 09:43–09:50 with the
+  GBM/T=13 now yields pending 09:46 → cancelled 09:47 (0 events, 0 alerts); the old M8
+  logs remain historical evidence and `reports/replay_demo_last.json` was restored to that
+  state. M15 must pick a new demo window (real or seeded surge that GBM detects).
 
 ### M13 — Threshold freeze, final holdout & unseen homes
 **Goal:** the reportable headline result, produced without holdout peeking.
@@ -441,6 +469,7 @@ Resolve blockers here as they clear, with date + how. Never ask for Telegram cre
 | 2027-01-01 | M9 | Added read-only Streamlit dashboard (`dashboard.py`: ro SQLite loader, Plotly actual/expected band + event markers + gap bands, 10-col events/alerts table, DQ metrics, `st.fragment` auto-refresh), light minimal `.streamlit/config.toml`, `dashboard.chart_hours` config, 10 dashboard tests; demo replay to ACTIVE state at 09:47 and rendered screenshot via system Chrome/Playwright + AppTest | `pytest`: 93 passed; `reports/dashboard.png` (Surge active, Event #1 10.36 kW vs 0.23 kW, Alert Dry-run, 87.5% coverage); read-only + no-sending tests pass |
 | 2027-01-01 | M10 | Added `injection.py` (real appliance-episode extraction → 12,334-episode pool, tier-stratified selection in tune/holdout, fit-slice guard, apply, manifest round-trip, artifacts writer), `scripts/inject.py`, `injection:` config, 10 tests; fixed inclusive duration tiers and forward-window baseline check caught by tests; generated 60-event manifests + CSVs + summary + sanity plot | `pytest`: 103 passed; `reports/injections/` (tune/holdout manifests 60 events each, all 9 tier cells 6–7); `reports/injection_sanity.png` |
 | 2027-01-01 | M11 | Added `evaluation.py` (split/guard, metrics_from_triggers, rolling z-score baseline, profile scoring, tune evaluation orchestration, DB meta update, reports writer + comparison plot), `scripts/evaluate.py`, `baselines.rolling`/`evaluation.results_*` config, 11 tests; ran tune evaluation on real 60-event manifest (holdout NOT touched): main profile T=310.45 0/60 recall 0 FA/day, rolling z-score T=15.50 8/60 (13.3%) 0.903 FA/day, profile baseline identical; updated DB meta & wrote results files | `pytest`: 114 passed; `reports/results.{json,csv,md}`, `reports/baseline_comparison.png`; meta `detector.provisional=False`, `evaluation.holdout_used=False`, `tuned_slice=tune` |
+| 2027-01-01 | M12 | Added `model.py` (HistGradientBoosting expected usage on fit slice only, 85/15 train/calibration, robust spread = max(slot spread, trailing 60-min std), joblib artifact + meta), `scripts/train_gbm.py`, `model:` config + pipeline.model=gradient_boosting, pipeline history-aware GBM branch, evaluation GBM comparison + expected-quality + feature importance + FI reports, 8 model tests; trained `hist-gbm-v1` (440,661 train / 87,082 calib rows); tune results: GBM 9/60 (15.0%) @0.968 FA/day vs rolling 8/60 (13.3%) @0.903 and profile 0/60; GBM kept as main (narrow win, D39); DB meta & reports updated; verified replay demo old window no longer alerts (demo note) | `pytest`: 122 passed; `reports/results.*`, `reports/feature_importance.{csv,png}`, `reports/model_training.json`, `reports/baseline_comparison.png`; meta thresholds 13.0/6.5, model.version=hist-gbm-v1 |
 
 ---
 

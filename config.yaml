@@ -43,8 +43,41 @@ profile:
 pipeline:
   batch_limit: 5000                     # max readings processed per run_once call (catch-up)
   auto_deliver: true                    # deliver the alert immediately when an event activates
-  model: "seasonal_profile"             # expected-usage model (M12 adds gradient_boosting)
+  model: "gradient_boosting"            # expected-usage model: gradient_boosting (M12) or seasonal_profile
   history_start: null                   # default: earliest reading in DB (cold-start anchor)
+
+model:
+  # Main expected-usage model (M12): HistGradientBoosting on fit-slice data only.
+  type: "gradient_boosting"
+  version: "hist-gbm-v1"
+  artifact_path: "artifacts/gbm_model.joblib"
+  meta_path: "artifacts/gbm_model_meta.json"
+  seed: 42
+  train_fraction: 0.85                  # chronological fit-train / fit-calibration split within fit slice
+  lookback_minutes: 90                  # history needed before a timestamp for lag/rolling features
+  params:
+    loss: "absolute_error"
+    max_iter: 80
+    learning_rate: 0.1
+    max_leaf_nodes: 15
+    min_samples_leaf: 100
+    l2_regularization: 1.0
+    early_stopping: false
+  features:                             # calendar + long-context features only (no lag_1/lag_5: the GBM must not chase a step)
+    - minute_of_day
+    - slot
+    - weekday
+    - is_weekend
+    - slot_key
+    - lag_60
+    - rolling_mean_60
+    - rolling_std_60
+  spread:                               # score denominator = max(fit-calibrated slot spread, trailing 60-min std)
+    mode: "max_slot_and_trailing_std"
+    trailing_window_minutes: 60
+    trailing_min_periods: 30
+    floor_kw: 0.02
+    min_slot_samples: 30
 
 replay:
   speed: 30                             # simulated minutes per real minute in replay_demo (0 = no sleep)

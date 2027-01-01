@@ -36,16 +36,22 @@ def main(argv: list[str] | None = None) -> int:
     cfg = load_config()
     payload = run_tune_evaluation(cfg, update_meta=not args.no_meta, write_reports=not args.no_reports)
     rows = payload["scores"]
-    for name in ("seasonal_profile", "baseline_rolling_zscore", "baseline_seasonal_profile"):
+    for name in payload["detector_order"]:
         r = rows[name]
         print(
             f"{name:26s} threshold={r['alert_threshold']:8.2f} recall={r['detected']}/{r['n_events']} "
             f"({(r['recall'] or 0)*100:5.1f}%) FA/day={r['false_alarms_per_day']:.3f} "
             f"({r['false_alarms']} FA) median_delay={r['median_delay_min']}"
         )
+    print("main detector:", payload["main_detector"], "|", payload["model"]["decision"])
+    if payload.get("expected_model_quality"):
+        print("expected-usage quality (clean tune):", json.dumps(payload["expected_model_quality"]))
+    if payload.get("feature_importance"):
+        top = ", ".join(f"{r['feature']} (+{r['mae_increase_kw']:.4f})" for r in payload["feature_importance"][:5])
+        print("top feature importance:", top)
     print(json.dumps({"tuned_on": payload["tuned_on"], "holdout_used": payload["holdout_used"],
                       "tune_slice": payload["tune_slice"]}, indent=2))
-    print("reports: reports/results.{json,csv,md}, reports/baseline_comparison.png")
+    print("reports: reports/results.{json,csv,md}, reports/baseline_comparison.png, reports/feature_importance.{csv,png}")
     return 0
 
 

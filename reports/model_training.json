@@ -1,0 +1,76 @@
+{
+  "model_version": "hist-gbm-v1",
+  "created_at": "2027-01-01T08:58:16Z",
+  "primary_home": 1,
+  "fit_start": "2013-10-09 13:06:00",
+  "fit_end": "2014-11-30 23:59:00",
+  "train_start": "2013-10-09 13:06:00",
+  "train_end": "2014-09-29 09:08:00",
+  "train_rows": 440661,
+  "calibration_start": "2014-09-29 09:09:00",
+  "calibration_end": "2014-11-30 23:59:00",
+  "calibration_rows": 87082,
+  "train_fraction": 0.85,
+  "features": [
+    "minute_of_day",
+    "slot",
+    "weekday",
+    "is_weekend",
+    "slot_key",
+    "lag_60",
+    "rolling_mean_60",
+    "rolling_std_60"
+  ],
+  "feature_cfg": {
+    "slots": {
+      "bucket_minutes": 15,
+      "weekend_grouping": true
+    },
+    "windows": {
+      "lag_minutes": [
+        1,
+        5,
+        15,
+        60
+      ],
+      "rolling_minutes": [
+        15,
+        60
+      ]
+    }
+  },
+  "params": {
+    "loss": "absolute_error",
+    "max_iter": 80,
+    "learning_rate": 0.1,
+    "max_leaf_nodes": 15,
+    "min_samples_leaf": 100,
+    "l2_regularization": 1.0,
+    "early_stopping": false,
+    "random_state": 42
+  },
+  "seed": 42,
+  "residual_calibration": {
+    "mae_kw": 0.1526,
+    "median_abs_kw": 0.0363,
+    "rmse_kw": 0.6302
+  },
+  "spread": {
+    "mode": "max_slot_and_trailing_std",
+    "trailing_window_minutes": 60,
+    "trailing_min_periods": 30,
+    "floor_kw": 0.02,
+    "min_slot_samples": 30,
+    "fallback_counts": {
+      "slot+mad": 189,
+      "slot+global": 3
+    }
+  },
+  "lookback_minutes": 90,
+  "config": {
+    "artifact_path": "artifacts/gbm_model.joblib",
+    "meta_path": "artifacts/gbm_model_meta.json"
+  },
+  "artifact_bytes": 67872,
+  "artifact_file": "gbm_model.joblib"
+}

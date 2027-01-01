@@ -140,6 +140,11 @@ def load_expected_model(cfg: Mapping[str, Any] | None = None) -> Any:
                 f"profile artifact missing at {path}; run scripts/fit_profile.py first"
             )
         return SeasonalProfile.load(path)
+    if mtype == "gradient_boosting":
+        from energy_anomaly.model import load_gradient_boost_model
+
+        path = resolve_path((cfg.get("model") or {}).get("artifact_path", "artifacts/gbm_model.joblib"))
+        return load_gradient_boost_model(path)
     raise ValueError(f"unknown pipeline.model: {mtype!r}")
 
 
@@ -254,7 +259,27 @@ class Pipeline:
         actual = pd.Series(
             np.asarray([r["power_kw"] for r in rows], dtype="float64"), index=idx, name="actual_kw"
         )
-        pred = self.model.predict(idx)
+        if getattr(self.model, "requires_history", False):
+            # GBM-style model: build lag/rolling features from the stored readings window
+            lookback = int(getattr(self.model, "lookback_minutes", 90))
+            hist_start = ts_to_str(idx.min() - pd.Timedelta(minutes=lookback))
+            hist_rows = self.conn.execute(
+                "SELECT ts, power_kw FROM readings WHERE ts >= ? AND ts <= ? ORDER BY ts",
+                (hist_start, ts_to_str(idx.max())),
+            ).fetchall()
+            hist_idx = pd.DatetimeIndex(pd.to_datetime([r["ts"] for r in hist_rows]))
+            if hist_idx.tz is not None:
+                hist_idx = hist_idx.tz_convert("UTC").tz_localize(None)
+            hist_series = pd.Series(
+                np.asarray([r["power_kw"] for r in hist_rows], dtype="float64"),
+                index=hist_idx,
+                name="actual_kw",
+            )
+            pred = self.model.predict(hist_series).reindex(idx)
+            if pred.isna().any().any():
+                raise RuntimeError("expected model could not produce predictions for all candidate timestamps")
+        else:
+            pred = self.model.predict(idx)
         expected = pd.Series(pred["expected_kw"].to_numpy(dtype="float64"), index=idx)
         spread = pd.Series(pred["spread_kw"].to_numpy(dtype="float64"), index=idx)
         scores = compute_scores(actual, expected, spread)

@@ -496,6 +496,7 @@ def test_pipeline_loads_model_and_thresholds_from_config(db, tmp_path):
     artifact = profile.save(tmp_path / "profile_artifact.json")
 
     cfg = _cfg(dry_run=True, cold_start_days=0)
+    cfg["pipeline"]["model"] = "seasonal_profile"
     cfg["profile"]["artifact_path"] = str(artifact)
     with conn:
         set_meta(conn, "detector.alert_threshold", 10.0)

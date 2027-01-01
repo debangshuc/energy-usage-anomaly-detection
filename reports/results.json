@@ -1,8 +1,8 @@
 {
-  "generated_at": "2027-01-01T08:33:25Z",
+  "generated_at": "2027-01-01T09:35:48Z",
   "tuned_on": "tune",
   "holdout_used": false,
-  "holdout_note": "Holdout slice (2015-02-01 onward) untouched by M11 tuning; frozen-threshold final evaluation happens in M13.",
+  "holdout_note": "Holdout slice (2015-02-01 onward) untouched by tune-slice tuning; frozen-threshold final evaluation happens in M13.",
   "seed": 42,
   "target_false_alarms_per_day": 1.0,
   "persistence_readings": 2,
@@ -40,21 +40,34 @@
     }
   },
   "profile_version": "seasonal-profile-v1",
+  "main_detector": "gradient_boosting",
+  "detector_order": [
+    "gradient_boosting",
+    "baseline_rolling_zscore",
+    "baseline_seasonal_profile"
+  ],
+  "model": {
+    "type": "gradient_boosting",
+    "version": "hist-gbm-v1",
+    "artifact": "artifacts/gbm_model.joblib",
+    "gbm_artifact_present": true,
+    "decision": "gradient_boosting kept as main detector: recall 9/60 (15.0%) at 0.968 FA/day beats/matches rolling z-score 13.3% at 0.903 FA/day and seasonal-profile 0.0% at 0.000 FA/day."
+  },
   "scores": {
-    "seasonal_profile": {
-      "detector": "seasonal_profile",
-      "role": "main detector until M12 adds the GBM expected-usage model",
-      "alert_threshold": 310.4469,
-      "recovery_threshold": 155.2235,
+    "gradient_boosting": {
+      "detector": "gradient_boosting",
+      "role": "main detector: HistGradientBoosting expected usage + max(slot spread, trailing 60-min std) spread",
+      "alert_threshold": 13.0,
+      "recovery_threshold": 6.5,
       "budget_met": true,
       "n_events": 60,
-      "detected": 0,
-      "missed": 60,
-      "recall": 0.0,
-      "false_alarms": 0,
-      "false_alarms_per_day": 0.0,
-      "median_delay_min": null,
-      "triggers_total": 0
+      "detected": 9,
+      "missed": 51,
+      "recall": 0.15,
+      "false_alarms": 60,
+      "false_alarms_per_day": 0.9677,
+      "median_delay_min": 1.0,
+      "triggers_total": 69
     },
     "baseline_rolling_zscore": {
       "detector": "baseline_rolling_zscore",
@@ -73,7 +86,7 @@
     },
     "baseline_seasonal_profile": {
       "detector": "baseline_seasonal_profile",
-      "role": "baseline: seasonal-profile threshold without ML (identical to main before M12)",
+      "role": "baseline: seasonal-profile threshold without ML",
       "alert_threshold": 310.4469,
       "recovery_threshold": 155.2235,
       "budget_met": true,
@@ -88,29 +101,29 @@
     }
   },
   "detectors": {
-    "seasonal_profile": {
-      "detector": "seasonal_profile",
-      "role": "main detector until M12 adds the GBM expected-usage model",
-      "alert_threshold": 310.4469,
-      "recovery_threshold": 155.2235,
+    "gradient_boosting": {
+      "detector": "gradient_boosting",
+      "role": "main detector: HistGradientBoosting expected usage + max(slot spread, trailing 60-min std) spread",
+      "alert_threshold": 13.0,
+      "recovery_threshold": 6.5,
       "budget_met": true,
       "n_events": 60,
-      "detected": 0,
-      "missed": 60,
-      "recall": 0.0,
-      "false_alarms": 0,
-      "false_alarms_per_day": 0.0,
-      "median_delay_min": null,
-      "triggers_total": 0,
+      "detected": 9,
+      "missed": 51,
+      "recall": 0.15,
+      "false_alarms": 60,
+      "false_alarms_per_day": 0.9677,
+      "median_delay_min": 1.0,
+      "triggers_total": 69,
       "selected": {
-        "threshold": 310.446944,
-        "recall": 0.0,
-        "detected": 0,
+        "threshold": 13.0,
+        "recall": 0.15,
+        "detected": 9,
         "n_events": 60,
-        "false_alarms": 0,
-        "fa_per_day": 0.0,
-        "triggers_total": 0,
-        "median_delay_min": null
+        "false_alarms": 60,
+        "fa_per_day": 0.967741935483871,
+        "triggers_total": 69,
+        "median_delay_min": 1.0
       }
     },
     "baseline_rolling_zscore": {
@@ -140,7 +153,7 @@
     },
     "baseline_seasonal_profile": {
       "detector": "baseline_seasonal_profile",
-      "role": "baseline: seasonal-profile threshold without ML (identical to main before M12)",
+      "role": "baseline: seasonal-profile threshold without ML",
       "alert_threshold": 310.4469,
       "recovery_threshold": 155.2235,
       "budget_met": true,
@@ -6408,9 +6421,3190 @@
         "triggers_total": 0,
         "median_delay_min": null
       }
+    ],
+    "gradient_boosting": [
+      {
+        "threshold": 0.5,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 3209,
+        "fa_per_day": 51.75806451612903,
+        "triggers_total": 3280,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.5714,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 3042,
+        "fa_per_day": 49.064516129032256,
+        "triggers_total": 3113,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.576458,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 3037,
+        "fa_per_day": 48.983870967741936,
+        "triggers_total": 3109,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.580274,
+        "recall": 0.7666666666666667,
+        "detected": 46,
+        "n_events": 60,
+        "false_alarms": 3028,
+        "fa_per_day": 48.83870967741935,
+        "triggers_total": 3099,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.585722,
+        "recall": 0.7666666666666667,
+        "detected": 46,
+        "n_events": 60,
+        "false_alarms": 3015,
+        "fa_per_day": 48.62903225806452,
+        "triggers_total": 3086,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.589793,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 3002,
+        "fa_per_day": 48.41935483870968,
+        "triggers_total": 3074,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.595259,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2998,
+        "fa_per_day": 48.354838709677416,
+        "triggers_total": 3070,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.59993,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2986,
+        "fa_per_day": 48.16129032258065,
+        "triggers_total": 3058,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.60501,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2976,
+        "fa_per_day": 48.0,
+        "triggers_total": 3048,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.609785,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2968,
+        "fa_per_day": 47.87096774193548,
+        "triggers_total": 3040,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.615785,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2967,
+        "fa_per_day": 47.854838709677416,
+        "triggers_total": 3039,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.621385,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2954,
+        "fa_per_day": 47.645161290322584,
+        "triggers_total": 3026,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.625918,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2944,
+        "fa_per_day": 47.483870967741936,
+        "triggers_total": 3016,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.630557,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2928,
+        "fa_per_day": 47.225806451612904,
+        "triggers_total": 3000,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.634707,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2916,
+        "fa_per_day": 47.03225806451613,
+        "triggers_total": 2988,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.63959,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2907,
+        "fa_per_day": 46.88709677419355,
+        "triggers_total": 2979,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.644934,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2902,
+        "fa_per_day": 46.806451612903224,
+        "triggers_total": 2974,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.649769,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2886,
+        "fa_per_day": 46.54838709677419,
+        "triggers_total": 2958,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.65394,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2883,
+        "fa_per_day": 46.5,
+        "triggers_total": 2955,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.659791,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2872,
+        "fa_per_day": 46.32258064516129,
+        "triggers_total": 2944,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.664945,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2859,
+        "fa_per_day": 46.11290322580645,
+        "triggers_total": 2931,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.670045,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2850,
+        "fa_per_day": 45.96774193548387,
+        "triggers_total": 2922,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.674326,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2842,
+        "fa_per_day": 45.83870967741935,
+        "triggers_total": 2914,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.679563,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2830,
+        "fa_per_day": 45.645161290322584,
+        "triggers_total": 2903,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.684062,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2824,
+        "fa_per_day": 45.54838709677419,
+        "triggers_total": 2897,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.68905,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2810,
+        "fa_per_day": 45.32258064516129,
+        "triggers_total": 2883,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.694124,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2809,
+        "fa_per_day": 45.306451612903224,
+        "triggers_total": 2882,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.699595,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2795,
+        "fa_per_day": 45.08064516129032,
+        "triggers_total": 2868,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.704233,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2782,
+        "fa_per_day": 44.87096774193548,
+        "triggers_total": 2855,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.709373,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2769,
+        "fa_per_day": 44.66129032258065,
+        "triggers_total": 2842,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.714444,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2756,
+        "fa_per_day": 44.45161290322581,
+        "triggers_total": 2829,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.720018,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2742,
+        "fa_per_day": 44.225806451612904,
+        "triggers_total": 2815,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.725511,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2727,
+        "fa_per_day": 43.983870967741936,
+        "triggers_total": 2800,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.730626,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2711,
+        "fa_per_day": 43.725806451612904,
+        "triggers_total": 2784,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.735956,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2697,
+        "fa_per_day": 43.5,
+        "triggers_total": 2770,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.741038,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2687,
+        "fa_per_day": 43.33870967741935,
+        "triggers_total": 2760,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.746974,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2681,
+        "fa_per_day": 43.24193548387097,
+        "triggers_total": 2754,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.752881,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2677,
+        "fa_per_day": 43.17741935483871,
+        "triggers_total": 2750,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.759978,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2659,
+        "fa_per_day": 42.88709677419355,
+        "triggers_total": 2731,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.76566,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2651,
+        "fa_per_day": 42.75806451612903,
+        "triggers_total": 2723,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.771392,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2644,
+        "fa_per_day": 42.645161290322584,
+        "triggers_total": 2715,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.776362,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2631,
+        "fa_per_day": 42.435483870967744,
+        "triggers_total": 2702,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.781731,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2618,
+        "fa_per_day": 42.225806451612904,
+        "triggers_total": 2689,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.787356,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2607,
+        "fa_per_day": 42.04838709677419,
+        "triggers_total": 2679,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.792908,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2611,
+        "fa_per_day": 42.11290322580645,
+        "triggers_total": 2683,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.798576,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2598,
+        "fa_per_day": 41.903225806451616,
+        "triggers_total": 2670,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.804978,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2583,
+        "fa_per_day": 41.66129032258065,
+        "triggers_total": 2655,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.809852,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2567,
+        "fa_per_day": 41.403225806451616,
+        "triggers_total": 2639,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.815345,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2570,
+        "fa_per_day": 41.45161290322581,
+        "triggers_total": 2642,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.820306,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2555,
+        "fa_per_day": 41.20967741935484,
+        "triggers_total": 2628,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.826967,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2542,
+        "fa_per_day": 41.0,
+        "triggers_total": 2615,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.832759,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2528,
+        "fa_per_day": 40.774193548387096,
+        "triggers_total": 2600,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.838202,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2505,
+        "fa_per_day": 40.403225806451616,
+        "triggers_total": 2577,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.844093,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2501,
+        "fa_per_day": 40.33870967741935,
+        "triggers_total": 2573,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.850202,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2490,
+        "fa_per_day": 40.16129032258065,
+        "triggers_total": 2562,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.85579,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2479,
+        "fa_per_day": 39.983870967741936,
+        "triggers_total": 2551,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.860952,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 2463,
+        "fa_per_day": 39.725806451612904,
+        "triggers_total": 2535,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.866959,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2444,
+        "fa_per_day": 39.41935483870968,
+        "triggers_total": 2515,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.872215,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2427,
+        "fa_per_day": 39.145161290322584,
+        "triggers_total": 2498,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.87849,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2410,
+        "fa_per_day": 38.87096774193548,
+        "triggers_total": 2481,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.884443,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2388,
+        "fa_per_day": 38.516129032258064,
+        "triggers_total": 2459,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.889123,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2370,
+        "fa_per_day": 38.225806451612904,
+        "triggers_total": 2441,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.894773,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2357,
+        "fa_per_day": 38.016129032258064,
+        "triggers_total": 2428,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.900743,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2345,
+        "fa_per_day": 37.82258064516129,
+        "triggers_total": 2416,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.909059,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2317,
+        "fa_per_day": 37.37096774193548,
+        "triggers_total": 2388,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.915053,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2311,
+        "fa_per_day": 37.274193548387096,
+        "triggers_total": 2382,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.921596,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2293,
+        "fa_per_day": 36.983870967741936,
+        "triggers_total": 2365,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.927773,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2278,
+        "fa_per_day": 36.74193548387097,
+        "triggers_total": 2350,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.932981,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2269,
+        "fa_per_day": 36.596774193548384,
+        "triggers_total": 2341,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.938701,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2253,
+        "fa_per_day": 36.33870967741935,
+        "triggers_total": 2326,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.946504,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2243,
+        "fa_per_day": 36.17741935483871,
+        "triggers_total": 2316,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.954105,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2225,
+        "fa_per_day": 35.88709677419355,
+        "triggers_total": 2298,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.960231,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2201,
+        "fa_per_day": 35.5,
+        "triggers_total": 2274,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.968421,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2188,
+        "fa_per_day": 35.29032258064516,
+        "triggers_total": 2261,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.975242,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2173,
+        "fa_per_day": 35.04838709677419,
+        "triggers_total": 2246,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.9817,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 2164,
+        "fa_per_day": 34.903225806451616,
+        "triggers_total": 2236,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.988155,
+        "recall": 0.8166666666666667,
+        "detected": 49,
+        "n_events": 60,
+        "false_alarms": 2159,
+        "fa_per_day": 34.82258064516129,
+        "triggers_total": 2233,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 0.994571,
+        "recall": 0.8166666666666667,
+        "detected": 49,
+        "n_events": 60,
+        "false_alarms": 2145,
+        "fa_per_day": 34.596774193548384,
+        "triggers_total": 2219,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.0,
+        "recall": 0.8166666666666667,
+        "detected": 49,
+        "n_events": 60,
+        "false_alarms": 2133,
+        "fa_per_day": 34.403225806451616,
+        "triggers_total": 2207,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.000948,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 2136,
+        "fa_per_day": 34.45161290322581,
+        "triggers_total": 2211,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.00811,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 2118,
+        "fa_per_day": 34.16129032258065,
+        "triggers_total": 2193,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.015187,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 2107,
+        "fa_per_day": 33.983870967741936,
+        "triggers_total": 2182,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.021507,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 2101,
+        "fa_per_day": 33.88709677419355,
+        "triggers_total": 2176,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.027902,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 2091,
+        "fa_per_day": 33.725806451612904,
+        "triggers_total": 2166,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.033748,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 2085,
+        "fa_per_day": 33.62903225806452,
+        "triggers_total": 2160,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.040062,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 2073,
+        "fa_per_day": 33.435483870967744,
+        "triggers_total": 2148,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.046276,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 2060,
+        "fa_per_day": 33.225806451612904,
+        "triggers_total": 2135,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.051908,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 2056,
+        "fa_per_day": 33.16129032258065,
+        "triggers_total": 2131,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.058406,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 2041,
+        "fa_per_day": 32.91935483870968,
+        "triggers_total": 2116,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.064652,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 2027,
+        "fa_per_day": 32.693548387096776,
+        "triggers_total": 2102,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.0719,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 2015,
+        "fa_per_day": 32.5,
+        "triggers_total": 2090,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.079017,
+        "recall": 0.85,
+        "detected": 51,
+        "n_events": 60,
+        "false_alarms": 2002,
+        "fa_per_day": 32.29032258064516,
+        "triggers_total": 2078,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.085704,
+        "recall": 0.85,
+        "detected": 51,
+        "n_events": 60,
+        "false_alarms": 1991,
+        "fa_per_day": 32.11290322580645,
+        "triggers_total": 2066,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.093482,
+        "recall": 0.85,
+        "detected": 51,
+        "n_events": 60,
+        "false_alarms": 1987,
+        "fa_per_day": 32.04838709677419,
+        "triggers_total": 2062,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.09847,
+        "recall": 0.8666666666666667,
+        "detected": 52,
+        "n_events": 60,
+        "false_alarms": 1966,
+        "fa_per_day": 31.70967741935484,
+        "triggers_total": 2042,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.106611,
+        "recall": 0.8666666666666667,
+        "detected": 52,
+        "n_events": 60,
+        "false_alarms": 1949,
+        "fa_per_day": 31.43548387096774,
+        "triggers_total": 2025,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.113774,
+        "recall": 0.8666666666666667,
+        "detected": 52,
+        "n_events": 60,
+        "false_alarms": 1938,
+        "fa_per_day": 31.258064516129032,
+        "triggers_total": 2014,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.120769,
+        "recall": 0.8666666666666667,
+        "detected": 52,
+        "n_events": 60,
+        "false_alarms": 1915,
+        "fa_per_day": 30.887096774193548,
+        "triggers_total": 1990,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.127935,
+        "recall": 0.8833333333333333,
+        "detected": 53,
+        "n_events": 60,
+        "false_alarms": 1907,
+        "fa_per_day": 30.758064516129032,
+        "triggers_total": 1983,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.135556,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1888,
+        "fa_per_day": 30.451612903225808,
+        "triggers_total": 1965,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.14294,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1876,
+        "fa_per_day": 30.258064516129032,
+        "triggers_total": 1953,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.150949,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1862,
+        "fa_per_day": 30.032258064516128,
+        "triggers_total": 1940,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.158051,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1849,
+        "fa_per_day": 29.822580645161292,
+        "triggers_total": 1927,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.165342,
+        "recall": 0.9333333333333333,
+        "detected": 56,
+        "n_events": 60,
+        "false_alarms": 1833,
+        "fa_per_day": 29.56451612903226,
+        "triggers_total": 1912,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.174156,
+        "recall": 0.9333333333333333,
+        "detected": 56,
+        "n_events": 60,
+        "false_alarms": 1819,
+        "fa_per_day": 29.338709677419356,
+        "triggers_total": 1897,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.180748,
+        "recall": 0.9333333333333333,
+        "detected": 56,
+        "n_events": 60,
+        "false_alarms": 1797,
+        "fa_per_day": 28.983870967741936,
+        "triggers_total": 1875,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.188825,
+        "recall": 0.9333333333333333,
+        "detected": 56,
+        "n_events": 60,
+        "false_alarms": 1782,
+        "fa_per_day": 28.741935483870968,
+        "triggers_total": 1860,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.195846,
+        "recall": 0.9333333333333333,
+        "detected": 56,
+        "n_events": 60,
+        "false_alarms": 1769,
+        "fa_per_day": 28.532258064516128,
+        "triggers_total": 1846,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.205448,
+        "recall": 0.9333333333333333,
+        "detected": 56,
+        "n_events": 60,
+        "false_alarms": 1753,
+        "fa_per_day": 28.274193548387096,
+        "triggers_total": 1830,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.211726,
+        "recall": 0.9333333333333333,
+        "detected": 56,
+        "n_events": 60,
+        "false_alarms": 1736,
+        "fa_per_day": 28.0,
+        "triggers_total": 1813,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.221854,
+        "recall": 0.9333333333333333,
+        "detected": 56,
+        "n_events": 60,
+        "false_alarms": 1724,
+        "fa_per_day": 27.806451612903224,
+        "triggers_total": 1801,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.228842,
+        "recall": 0.9333333333333333,
+        "detected": 56,
+        "n_events": 60,
+        "false_alarms": 1706,
+        "fa_per_day": 27.516129032258064,
+        "triggers_total": 1783,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.236729,
+        "recall": 0.9333333333333333,
+        "detected": 56,
+        "n_events": 60,
+        "false_alarms": 1690,
+        "fa_per_day": 27.258064516129032,
+        "triggers_total": 1767,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.244702,
+        "recall": 0.9333333333333333,
+        "detected": 56,
+        "n_events": 60,
+        "false_alarms": 1683,
+        "fa_per_day": 27.14516129032258,
+        "triggers_total": 1760,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.255452,
+        "recall": 0.9333333333333333,
+        "detected": 56,
+        "n_events": 60,
+        "false_alarms": 1669,
+        "fa_per_day": 26.919354838709676,
+        "triggers_total": 1746,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.265035,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1651,
+        "fa_per_day": 26.629032258064516,
+        "triggers_total": 1727,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.273297,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1641,
+        "fa_per_day": 26.467741935483872,
+        "triggers_total": 1717,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.28118,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1632,
+        "fa_per_day": 26.322580645161292,
+        "triggers_total": 1708,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.289486,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1611,
+        "fa_per_day": 25.983870967741936,
+        "triggers_total": 1687,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.30027,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1607,
+        "fa_per_day": 25.919354838709676,
+        "triggers_total": 1683,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.308639,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1590,
+        "fa_per_day": 25.64516129032258,
+        "triggers_total": 1666,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.31689,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1576,
+        "fa_per_day": 25.419354838709676,
+        "triggers_total": 1652,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.326512,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1561,
+        "fa_per_day": 25.177419354838708,
+        "triggers_total": 1637,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.337583,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1540,
+        "fa_per_day": 24.838709677419356,
+        "triggers_total": 1616,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.348029,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1526,
+        "fa_per_day": 24.612903225806452,
+        "triggers_total": 1601,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.359829,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1506,
+        "fa_per_day": 24.29032258064516,
+        "triggers_total": 1582,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.36773,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1494,
+        "fa_per_day": 24.096774193548388,
+        "triggers_total": 1569,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.37796,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1482,
+        "fa_per_day": 23.903225806451612,
+        "triggers_total": 1557,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.387324,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1464,
+        "fa_per_day": 23.612903225806452,
+        "triggers_total": 1539,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.397898,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1456,
+        "fa_per_day": 23.483870967741936,
+        "triggers_total": 1530,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.408694,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1443,
+        "fa_per_day": 23.274193548387096,
+        "triggers_total": 1516,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.418785,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1427,
+        "fa_per_day": 23.016129032258064,
+        "triggers_total": 1500,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.431855,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1416,
+        "fa_per_day": 22.838709677419356,
+        "triggers_total": 1489,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.440868,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1408,
+        "fa_per_day": 22.70967741935484,
+        "triggers_total": 1481,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.451324,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1396,
+        "fa_per_day": 22.516129032258064,
+        "triggers_total": 1470,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.460831,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1382,
+        "fa_per_day": 22.29032258064516,
+        "triggers_total": 1456,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.470935,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1362,
+        "fa_per_day": 21.967741935483872,
+        "triggers_total": 1436,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.482285,
+        "recall": 0.9166666666666666,
+        "detected": 55,
+        "n_events": 60,
+        "false_alarms": 1357,
+        "fa_per_day": 21.887096774193548,
+        "triggers_total": 1429,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.491822,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1351,
+        "fa_per_day": 21.79032258064516,
+        "triggers_total": 1422,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.5,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1345,
+        "fa_per_day": 21.693548387096776,
+        "triggers_total": 1416,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.501508,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1340,
+        "fa_per_day": 21.612903225806452,
+        "triggers_total": 1411,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.510927,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1327,
+        "fa_per_day": 21.403225806451612,
+        "triggers_total": 1398,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.521321,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1320,
+        "fa_per_day": 21.29032258064516,
+        "triggers_total": 1391,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.53248,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1300,
+        "fa_per_day": 20.967741935483872,
+        "triggers_total": 1372,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.543604,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1279,
+        "fa_per_day": 20.629032258064516,
+        "triggers_total": 1351,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.552463,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1272,
+        "fa_per_day": 20.516129032258064,
+        "triggers_total": 1344,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.561877,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1254,
+        "fa_per_day": 20.225806451612904,
+        "triggers_total": 1326,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.573894,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1244,
+        "fa_per_day": 20.06451612903226,
+        "triggers_total": 1316,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.585051,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1229,
+        "fa_per_day": 19.822580645161292,
+        "triggers_total": 1302,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.597265,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1208,
+        "fa_per_day": 19.483870967741936,
+        "triggers_total": 1281,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.611354,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1199,
+        "fa_per_day": 19.338709677419356,
+        "triggers_total": 1273,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.623064,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1187,
+        "fa_per_day": 19.14516129032258,
+        "triggers_total": 1260,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.63306,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1173,
+        "fa_per_day": 18.919354838709676,
+        "triggers_total": 1246,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.643516,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1152,
+        "fa_per_day": 18.580645161290324,
+        "triggers_total": 1225,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.65492,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1142,
+        "fa_per_day": 18.419354838709676,
+        "triggers_total": 1215,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.670606,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1128,
+        "fa_per_day": 18.193548387096776,
+        "triggers_total": 1200,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.684235,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1121,
+        "fa_per_day": 18.080645161290324,
+        "triggers_total": 1192,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.694901,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1104,
+        "fa_per_day": 17.806451612903224,
+        "triggers_total": 1175,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.708353,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1091,
+        "fa_per_day": 17.596774193548388,
+        "triggers_total": 1162,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.72076,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1079,
+        "fa_per_day": 17.403225806451612,
+        "triggers_total": 1149,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.732309,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1070,
+        "fa_per_day": 17.258064516129032,
+        "triggers_total": 1140,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.745242,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1055,
+        "fa_per_day": 17.016129032258064,
+        "triggers_total": 1125,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.75898,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1046,
+        "fa_per_day": 16.870967741935484,
+        "triggers_total": 1115,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.771529,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1041,
+        "fa_per_day": 16.79032258064516,
+        "triggers_total": 1109,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.785432,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1024,
+        "fa_per_day": 16.516129032258064,
+        "triggers_total": 1092,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.797048,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1021,
+        "fa_per_day": 16.467741935483872,
+        "triggers_total": 1089,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.810359,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1013,
+        "fa_per_day": 16.338709677419356,
+        "triggers_total": 1081,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.822734,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 1007,
+        "fa_per_day": 16.241935483870968,
+        "triggers_total": 1075,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.835121,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 994,
+        "fa_per_day": 16.032258064516128,
+        "triggers_total": 1062,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.84754,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 986,
+        "fa_per_day": 15.903225806451612,
+        "triggers_total": 1054,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.86131,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 973,
+        "fa_per_day": 15.693548387096774,
+        "triggers_total": 1041,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.878486,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 963,
+        "fa_per_day": 15.53225806451613,
+        "triggers_total": 1031,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.894992,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 953,
+        "fa_per_day": 15.370967741935484,
+        "triggers_total": 1021,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.912456,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 946,
+        "fa_per_day": 15.258064516129032,
+        "triggers_total": 1014,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.928104,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 934,
+        "fa_per_day": 15.064516129032258,
+        "triggers_total": 1002,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.943324,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 926,
+        "fa_per_day": 14.935483870967742,
+        "triggers_total": 994,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.95737,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 913,
+        "fa_per_day": 14.725806451612904,
+        "triggers_total": 981,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.972123,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 908,
+        "fa_per_day": 14.64516129032258,
+        "triggers_total": 976,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 1.992236,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 901,
+        "fa_per_day": 14.53225806451613,
+        "triggers_total": 969,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.0,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 897,
+        "fa_per_day": 14.46774193548387,
+        "triggers_total": 965,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.008674,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 893,
+        "fa_per_day": 14.403225806451612,
+        "triggers_total": 961,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.025307,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 886,
+        "fa_per_day": 14.290322580645162,
+        "triggers_total": 953,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.046249,
+        "recall": 0.9,
+        "detected": 54,
+        "n_events": 60,
+        "false_alarms": 871,
+        "fa_per_day": 14.048387096774194,
+        "triggers_total": 938,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.062213,
+        "recall": 0.8833333333333333,
+        "detected": 53,
+        "n_events": 60,
+        "false_alarms": 867,
+        "fa_per_day": 13.983870967741936,
+        "triggers_total": 933,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.077496,
+        "recall": 0.8833333333333333,
+        "detected": 53,
+        "n_events": 60,
+        "false_alarms": 851,
+        "fa_per_day": 13.725806451612904,
+        "triggers_total": 917,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.099141,
+        "recall": 0.8666666666666667,
+        "detected": 52,
+        "n_events": 60,
+        "false_alarms": 838,
+        "fa_per_day": 13.516129032258064,
+        "triggers_total": 902,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.11281,
+        "recall": 0.8666666666666667,
+        "detected": 52,
+        "n_events": 60,
+        "false_alarms": 831,
+        "fa_per_day": 13.403225806451612,
+        "triggers_total": 896,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.128138,
+        "recall": 0.8666666666666667,
+        "detected": 52,
+        "n_events": 60,
+        "false_alarms": 816,
+        "fa_per_day": 13.161290322580646,
+        "triggers_total": 881,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.149628,
+        "recall": 0.8666666666666667,
+        "detected": 52,
+        "n_events": 60,
+        "false_alarms": 805,
+        "fa_per_day": 12.983870967741936,
+        "triggers_total": 870,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.165871,
+        "recall": 0.8666666666666667,
+        "detected": 52,
+        "n_events": 60,
+        "false_alarms": 792,
+        "fa_per_day": 12.774193548387096,
+        "triggers_total": 857,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.184128,
+        "recall": 0.8666666666666667,
+        "detected": 52,
+        "n_events": 60,
+        "false_alarms": 779,
+        "fa_per_day": 12.564516129032258,
+        "triggers_total": 844,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.203691,
+        "recall": 0.8666666666666667,
+        "detected": 52,
+        "n_events": 60,
+        "false_alarms": 767,
+        "fa_per_day": 12.370967741935484,
+        "triggers_total": 831,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.224244,
+        "recall": 0.8666666666666667,
+        "detected": 52,
+        "n_events": 60,
+        "false_alarms": 765,
+        "fa_per_day": 12.338709677419354,
+        "triggers_total": 829,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.243814,
+        "recall": 0.8666666666666667,
+        "detected": 52,
+        "n_events": 60,
+        "false_alarms": 751,
+        "fa_per_day": 12.112903225806452,
+        "triggers_total": 815,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.264288,
+        "recall": 0.8666666666666667,
+        "detected": 52,
+        "n_events": 60,
+        "false_alarms": 744,
+        "fa_per_day": 12.0,
+        "triggers_total": 808,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.286179,
+        "recall": 0.85,
+        "detected": 51,
+        "n_events": 60,
+        "false_alarms": 730,
+        "fa_per_day": 11.774193548387096,
+        "triggers_total": 793,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.307877,
+        "recall": 0.85,
+        "detected": 51,
+        "n_events": 60,
+        "false_alarms": 725,
+        "fa_per_day": 11.693548387096774,
+        "triggers_total": 788,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.329448,
+        "recall": 0.85,
+        "detected": 51,
+        "n_events": 60,
+        "false_alarms": 718,
+        "fa_per_day": 11.580645161290322,
+        "triggers_total": 781,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.352576,
+        "recall": 0.85,
+        "detected": 51,
+        "n_events": 60,
+        "false_alarms": 706,
+        "fa_per_day": 11.387096774193548,
+        "triggers_total": 769,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.378363,
+        "recall": 0.85,
+        "detected": 51,
+        "n_events": 60,
+        "false_alarms": 698,
+        "fa_per_day": 11.258064516129032,
+        "triggers_total": 761,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.40263,
+        "recall": 0.85,
+        "detected": 51,
+        "n_events": 60,
+        "false_alarms": 686,
+        "fa_per_day": 11.064516129032258,
+        "triggers_total": 749,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.429944,
+        "recall": 0.85,
+        "detected": 51,
+        "n_events": 60,
+        "false_alarms": 679,
+        "fa_per_day": 10.951612903225806,
+        "triggers_total": 742,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.457419,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 672,
+        "fa_per_day": 10.838709677419354,
+        "triggers_total": 734,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.478677,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 662,
+        "fa_per_day": 10.67741935483871,
+        "triggers_total": 722,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.5,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 659,
+        "fa_per_day": 10.629032258064516,
+        "triggers_total": 719,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.506677,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 655,
+        "fa_per_day": 10.564516129032258,
+        "triggers_total": 715,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.533029,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 643,
+        "fa_per_day": 10.370967741935484,
+        "triggers_total": 703,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.555218,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 646,
+        "fa_per_day": 10.419354838709678,
+        "triggers_total": 707,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.594413,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 633,
+        "fa_per_day": 10.209677419354838,
+        "triggers_total": 694,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.625625,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 622,
+        "fa_per_day": 10.03225806451613,
+        "triggers_total": 683,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.656189,
+        "recall": 0.8333333333333334,
+        "detected": 50,
+        "n_events": 60,
+        "false_alarms": 617,
+        "fa_per_day": 9.951612903225806,
+        "triggers_total": 678,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.682317,
+        "recall": 0.8166666666666667,
+        "detected": 49,
+        "n_events": 60,
+        "false_alarms": 612,
+        "fa_per_day": 9.870967741935484,
+        "triggers_total": 672,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.714127,
+        "recall": 0.8166666666666667,
+        "detected": 49,
+        "n_events": 60,
+        "false_alarms": 597,
+        "fa_per_day": 9.629032258064516,
+        "triggers_total": 657,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.741671,
+        "recall": 0.8166666666666667,
+        "detected": 49,
+        "n_events": 60,
+        "false_alarms": 589,
+        "fa_per_day": 9.5,
+        "triggers_total": 648,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.778089,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 585,
+        "fa_per_day": 9.435483870967742,
+        "triggers_total": 643,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.809857,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 584,
+        "fa_per_day": 9.419354838709678,
+        "triggers_total": 642,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.846449,
+        "recall": 0.8,
+        "detected": 48,
+        "n_events": 60,
+        "false_alarms": 578,
+        "fa_per_day": 9.32258064516129,
+        "triggers_total": 636,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.882146,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 568,
+        "fa_per_day": 9.161290322580646,
+        "triggers_total": 624,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.920221,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 558,
+        "fa_per_day": 9.0,
+        "triggers_total": 614,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.954662,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 554,
+        "fa_per_day": 8.935483870967742,
+        "triggers_total": 610,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 2.995575,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 543,
+        "fa_per_day": 8.758064516129032,
+        "triggers_total": 598,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 3.0,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 542,
+        "fa_per_day": 8.741935483870968,
+        "triggers_total": 597,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 3.037447,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 536,
+        "fa_per_day": 8.64516129032258,
+        "triggers_total": 591,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 3.080154,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 529,
+        "fa_per_day": 8.53225806451613,
+        "triggers_total": 584,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 3.139278,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 522,
+        "fa_per_day": 8.419354838709678,
+        "triggers_total": 576,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 3.198599,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 514,
+        "fa_per_day": 8.290322580645162,
+        "triggers_total": 568,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 3.252482,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 503,
+        "fa_per_day": 8.112903225806452,
+        "triggers_total": 557,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 3.325949,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 490,
+        "fa_per_day": 7.903225806451613,
+        "triggers_total": 544,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 3.392127,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 481,
+        "fa_per_day": 7.758064516129032,
+        "triggers_total": 535,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 3.478821,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 469,
+        "fa_per_day": 7.564516129032258,
+        "triggers_total": 523,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 3.5,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 465,
+        "fa_per_day": 7.5,
+        "triggers_total": 519,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 3.556603,
+        "recall": 0.7833333333333333,
+        "detected": 47,
+        "n_events": 60,
+        "false_alarms": 459,
+        "fa_per_day": 7.403225806451613,
+        "triggers_total": 513,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 3.653909,
+        "recall": 0.7666666666666667,
+        "detected": 46,
+        "n_events": 60,
+        "false_alarms": 447,
+        "fa_per_day": 7.209677419354839,
+        "triggers_total": 500,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 3.771025,
+        "recall": 0.7666666666666667,
+        "detected": 46,
+        "n_events": 60,
+        "false_alarms": 442,
+        "fa_per_day": 7.129032258064516,
+        "triggers_total": 494,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 3.888464,
+        "recall": 0.7666666666666667,
+        "detected": 46,
+        "n_events": 60,
+        "false_alarms": 428,
+        "fa_per_day": 6.903225806451613,
+        "triggers_total": 479,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 4.0,
+        "recall": 0.7666666666666667,
+        "detected": 46,
+        "n_events": 60,
+        "false_alarms": 409,
+        "fa_per_day": 6.596774193548387,
+        "triggers_total": 460,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 4.008219,
+        "recall": 0.7666666666666667,
+        "detected": 46,
+        "n_events": 60,
+        "false_alarms": 409,
+        "fa_per_day": 6.596774193548387,
+        "triggers_total": 460,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 4.151444,
+        "recall": 0.7333333333333333,
+        "detected": 44,
+        "n_events": 60,
+        "false_alarms": 397,
+        "fa_per_day": 6.403225806451613,
+        "triggers_total": 445,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 4.306067,
+        "recall": 0.7333333333333333,
+        "detected": 44,
+        "n_events": 60,
+        "false_alarms": 386,
+        "fa_per_day": 6.225806451612903,
+        "triggers_total": 433,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 4.436763,
+        "recall": 0.7333333333333333,
+        "detected": 44,
+        "n_events": 60,
+        "false_alarms": 372,
+        "fa_per_day": 6.0,
+        "triggers_total": 419,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 4.5,
+        "recall": 0.7333333333333333,
+        "detected": 44,
+        "n_events": 60,
+        "false_alarms": 368,
+        "fa_per_day": 5.935483870967742,
+        "triggers_total": 415,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 4.594633,
+        "recall": 0.7333333333333333,
+        "detected": 44,
+        "n_events": 60,
+        "false_alarms": 359,
+        "fa_per_day": 5.790322580645161,
+        "triggers_total": 405,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 4.796464,
+        "recall": 0.7333333333333333,
+        "detected": 44,
+        "n_events": 60,
+        "false_alarms": 349,
+        "fa_per_day": 5.629032258064516,
+        "triggers_total": 394,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 5.0,
+        "recall": 0.7333333333333333,
+        "detected": 44,
+        "n_events": 60,
+        "false_alarms": 336,
+        "fa_per_day": 5.419354838709677,
+        "triggers_total": 381,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 5.008675,
+        "recall": 0.7333333333333333,
+        "detected": 44,
+        "n_events": 60,
+        "false_alarms": 336,
+        "fa_per_day": 5.419354838709677,
+        "triggers_total": 381,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 5.234463,
+        "recall": 0.7166666666666667,
+        "detected": 43,
+        "n_events": 60,
+        "false_alarms": 318,
+        "fa_per_day": 5.129032258064516,
+        "triggers_total": 362,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 5.480663,
+        "recall": 0.7166666666666667,
+        "detected": 43,
+        "n_events": 60,
+        "false_alarms": 313,
+        "fa_per_day": 5.048387096774194,
+        "triggers_total": 356,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 5.5,
+        "recall": 0.7166666666666667,
+        "detected": 43,
+        "n_events": 60,
+        "false_alarms": 313,
+        "fa_per_day": 5.048387096774194,
+        "triggers_total": 356,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 5.816689,
+        "recall": 0.7,
+        "detected": 42,
+        "n_events": 60,
+        "false_alarms": 304,
+        "fa_per_day": 4.903225806451613,
+        "triggers_total": 346,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 6.0,
+        "recall": 0.6833333333333333,
+        "detected": 41,
+        "n_events": 60,
+        "false_alarms": 298,
+        "fa_per_day": 4.806451612903226,
+        "triggers_total": 339,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 6.163343,
+        "recall": 0.6666666666666666,
+        "detected": 40,
+        "n_events": 60,
+        "false_alarms": 290,
+        "fa_per_day": 4.67741935483871,
+        "triggers_total": 330,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 6.5,
+        "recall": 0.6666666666666666,
+        "detected": 40,
+        "n_events": 60,
+        "false_alarms": 279,
+        "fa_per_day": 4.5,
+        "triggers_total": 319,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 6.58605,
+        "recall": 0.6666666666666666,
+        "detected": 40,
+        "n_events": 60,
+        "false_alarms": 274,
+        "fa_per_day": 4.419354838709677,
+        "triggers_total": 314,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 7.0,
+        "recall": 0.6333333333333333,
+        "detected": 38,
+        "n_events": 60,
+        "false_alarms": 256,
+        "fa_per_day": 4.129032258064516,
+        "triggers_total": 294,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 7.112177,
+        "recall": 0.6333333333333333,
+        "detected": 38,
+        "n_events": 60,
+        "false_alarms": 253,
+        "fa_per_day": 4.080645161290323,
+        "triggers_total": 291,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 7.5,
+        "recall": 0.6,
+        "detected": 36,
+        "n_events": 60,
+        "false_alarms": 236,
+        "fa_per_day": 3.806451612903226,
+        "triggers_total": 272,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 7.663277,
+        "recall": 0.5333333333333333,
+        "detected": 32,
+        "n_events": 60,
+        "false_alarms": 219,
+        "fa_per_day": 3.532258064516129,
+        "triggers_total": 251,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 8.0,
+        "recall": 0.45,
+        "detected": 27,
+        "n_events": 60,
+        "false_alarms": 184,
+        "fa_per_day": 2.967741935483871,
+        "triggers_total": 211,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 8.440186,
+        "recall": 0.38333333333333336,
+        "detected": 23,
+        "n_events": 60,
+        "false_alarms": 177,
+        "fa_per_day": 2.8548387096774195,
+        "triggers_total": 200,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 8.5,
+        "recall": 0.38333333333333336,
+        "detected": 23,
+        "n_events": 60,
+        "false_alarms": 174,
+        "fa_per_day": 2.806451612903226,
+        "triggers_total": 197,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 9.0,
+        "recall": 0.35,
+        "detected": 21,
+        "n_events": 60,
+        "false_alarms": 153,
+        "fa_per_day": 2.467741935483871,
+        "triggers_total": 174,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 9.5,
+        "recall": 0.2833333333333333,
+        "detected": 17,
+        "n_events": 60,
+        "false_alarms": 138,
+        "fa_per_day": 2.225806451612903,
+        "triggers_total": 155,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 9.761175,
+        "recall": 0.2833333333333333,
+        "detected": 17,
+        "n_events": 60,
+        "false_alarms": 127,
+        "fa_per_day": 2.0483870967741935,
+        "triggers_total": 144,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 10.0,
+        "recall": 0.26666666666666666,
+        "detected": 16,
+        "n_events": 60,
+        "false_alarms": 116,
+        "fa_per_day": 1.8709677419354838,
+        "triggers_total": 132,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 10.5,
+        "recall": 0.2,
+        "detected": 12,
+        "n_events": 60,
+        "false_alarms": 103,
+        "fa_per_day": 1.6612903225806452,
+        "triggers_total": 115,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 11.0,
+        "recall": 0.15,
+        "detected": 9,
+        "n_events": 60,
+        "false_alarms": 92,
+        "fa_per_day": 1.4838709677419355,
+        "triggers_total": 101,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 11.460901,
+        "recall": 0.15,
+        "detected": 9,
+        "n_events": 60,
+        "false_alarms": 81,
+        "fa_per_day": 1.3064516129032258,
+        "triggers_total": 90,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 11.5,
+        "recall": 0.15,
+        "detected": 9,
+        "n_events": 60,
+        "false_alarms": 81,
+        "fa_per_day": 1.3064516129032258,
+        "triggers_total": 90,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 12.0,
+        "recall": 0.15,
+        "detected": 9,
+        "n_events": 60,
+        "false_alarms": 73,
+        "fa_per_day": 1.1774193548387097,
+        "triggers_total": 82,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 12.5,
+        "recall": 0.15,
+        "detected": 9,
+        "n_events": 60,
+        "false_alarms": 65,
+        "fa_per_day": 1.0483870967741935,
+        "triggers_total": 74,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 13.0,
+        "recall": 0.15,
+        "detected": 9,
+        "n_events": 60,
+        "false_alarms": 60,
+        "fa_per_day": 0.967741935483871,
+        "triggers_total": 69,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 13.5,
+        "recall": 0.13333333333333333,
+        "detected": 8,
+        "n_events": 60,
+        "false_alarms": 53,
+        "fa_per_day": 0.8548387096774194,
+        "triggers_total": 61,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 14.0,
+        "recall": 0.1,
+        "detected": 6,
+        "n_events": 60,
+        "false_alarms": 46,
+        "fa_per_day": 0.7419354838709677,
+        "triggers_total": 52,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 14.028464,
+        "recall": 0.1,
+        "detected": 6,
+        "n_events": 60,
+        "false_alarms": 46,
+        "fa_per_day": 0.7419354838709677,
+        "triggers_total": 52,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 14.5,
+        "recall": 0.1,
+        "detected": 6,
+        "n_events": 60,
+        "false_alarms": 38,
+        "fa_per_day": 0.6129032258064516,
+        "triggers_total": 44,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 15.0,
+        "recall": 0.1,
+        "detected": 6,
+        "n_events": 60,
+        "false_alarms": 32,
+        "fa_per_day": 0.5161290322580645,
+        "triggers_total": 38,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 15.5,
+        "recall": 0.05,
+        "detected": 3,
+        "n_events": 60,
+        "false_alarms": 27,
+        "fa_per_day": 0.43548387096774194,
+        "triggers_total": 30,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 16.0,
+        "recall": 0.05,
+        "detected": 3,
+        "n_events": 60,
+        "false_alarms": 25,
+        "fa_per_day": 0.4032258064516129,
+        "triggers_total": 28,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 16.5,
+        "recall": 0.05,
+        "detected": 3,
+        "n_events": 60,
+        "false_alarms": 20,
+        "fa_per_day": 0.3225806451612903,
+        "triggers_total": 23,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 17.0,
+        "recall": 0.05,
+        "detected": 3,
+        "n_events": 60,
+        "false_alarms": 16,
+        "fa_per_day": 0.25806451612903225,
+        "triggers_total": 19,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 17.121851,
+        "recall": 0.05,
+        "detected": 3,
+        "n_events": 60,
+        "false_alarms": 16,
+        "fa_per_day": 0.25806451612903225,
+        "triggers_total": 19,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 17.5,
+        "recall": 0.03333333333333333,
+        "detected": 2,
+        "n_events": 60,
+        "false_alarms": 12,
+        "fa_per_day": 0.1935483870967742,
+        "triggers_total": 14,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 18.0,
+        "recall": 0.03333333333333333,
+        "detected": 2,
+        "n_events": 60,
+        "false_alarms": 10,
+        "fa_per_day": 0.16129032258064516,
+        "triggers_total": 12,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 18.5,
+        "recall": 0.03333333333333333,
+        "detected": 2,
+        "n_events": 60,
+        "false_alarms": 10,
+        "fa_per_day": 0.16129032258064516,
+        "triggers_total": 12,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 19.0,
+        "recall": 0.03333333333333333,
+        "detected": 2,
+        "n_events": 60,
+        "false_alarms": 9,
+        "fa_per_day": 0.14516129032258066,
+        "triggers_total": 11,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 19.5,
+        "recall": 0.03333333333333333,
+        "detected": 2,
+        "n_events": 60,
+        "false_alarms": 8,
+        "fa_per_day": 0.12903225806451613,
+        "triggers_total": 10,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 20.0,
+        "recall": 0.016666666666666666,
+        "detected": 1,
+        "n_events": 60,
+        "false_alarms": 7,
+        "fa_per_day": 0.11290322580645161,
+        "triggers_total": 8,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 20.5,
+        "recall": 0.016666666666666666,
+        "detected": 1,
+        "n_events": 60,
+        "false_alarms": 7,
+        "fa_per_day": 0.11290322580645161,
+        "triggers_total": 8,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 21.0,
+        "recall": 0.016666666666666666,
+        "detected": 1,
+        "n_events": 60,
+        "false_alarms": 7,
+        "fa_per_day": 0.11290322580645161,
+        "triggers_total": 8,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 21.5,
+        "recall": 0.016666666666666666,
+        "detected": 1,
+        "n_events": 60,
+        "false_alarms": 5,
+        "fa_per_day": 0.08064516129032258,
+        "triggers_total": 6,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 22.0,
+        "recall": 0.016666666666666666,
+        "detected": 1,
+        "n_events": 60,
+        "false_alarms": 5,
+        "fa_per_day": 0.08064516129032258,
+        "triggers_total": 6,
+        "median_delay_min": 1.0
+      },
+      {
+        "threshold": 22.5,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 4,
+        "fa_per_day": 0.06451612903225806,
+        "triggers_total": 4,
+        "median_delay_min": null
+      },
+      {
+        "threshold": 23.0,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 3,
+        "fa_per_day": 0.04838709677419355,
+        "triggers_total": 3,
+        "median_delay_min": null
+      },
+      {
+        "threshold": 23.093083,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 3,
+        "fa_per_day": 0.04838709677419355,
+        "triggers_total": 3,
+        "median_delay_min": null
+      },
+      {
+        "threshold": 23.5,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 3,
+        "fa_per_day": 0.04838709677419355,
+        "triggers_total": 3,
+        "median_delay_min": null
+      },
+      {
+        "threshold": 24.0,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 3,
+        "fa_per_day": 0.04838709677419355,
+        "triggers_total": 3,
+        "median_delay_min": null
+      },
+      {
+        "threshold": 24.5,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 3,
+        "fa_per_day": 0.04838709677419355,
+        "triggers_total": 3,
+        "median_delay_min": null
+      },
+      {
+        "threshold": 25.0,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 3,
+        "fa_per_day": 0.04838709677419355,
+        "triggers_total": 3,
+        "median_delay_min": null
+      },
+      {
+        "threshold": 25.5,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 3,
+        "fa_per_day": 0.04838709677419355,
+        "triggers_total": 3,
+        "median_delay_min": null
+      },
+      {
+        "threshold": 26.0,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 3,
+        "fa_per_day": 0.04838709677419355,
+        "triggers_total": 3,
+        "median_delay_min": null
+      },
+      {
+        "threshold": 26.5,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 3,
+        "fa_per_day": 0.04838709677419355,
+        "triggers_total": 3,
+        "median_delay_min": null
+      },
+      {
+        "threshold": 27.0,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 3,
+        "fa_per_day": 0.04838709677419355,
+        "triggers_total": 3,
+        "median_delay_min": null
+      },
+      {
+        "threshold": 27.5,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 3,
+        "fa_per_day": 0.04838709677419355,
+        "triggers_total": 3,
+        "median_delay_min": null
+      },
+      {
+        "threshold": 28.0,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 3,
+        "fa_per_day": 0.04838709677419355,
+        "triggers_total": 3,
+        "median_delay_min": null
+      },
+      {
+        "threshold": 28.5,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 3,
+        "fa_per_day": 0.04838709677419355,
+        "triggers_total": 3,
+        "median_delay_min": null
+      },
+      {
+        "threshold": 29.0,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 3,
+        "fa_per_day": 0.04838709677419355,
+        "triggers_total": 3,
+        "median_delay_min": null
+      },
+      {
+        "threshold": 29.5,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 3,
+        "fa_per_day": 0.04838709677419355,
+        "triggers_total": 3,
+        "median_delay_min": null
+      },
+      {
+        "threshold": 30.0,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 3,
+        "fa_per_day": 0.04838709677419355,
+        "triggers_total": 3,
+        "median_delay_min": null
+      },
+      {
+        "threshold": 34.430023,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 1,
+        "fa_per_day": 0.016129032258064516,
+        "triggers_total": 1,
+        "median_delay_min": null
+      },
+      {
+        "threshold": 61.537621,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 0,
+        "fa_per_day": 0.0,
+        "triggers_total": 0,
+        "median_delay_min": null
+      },
+      {
+        "threshold": 184.697243,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 0,
+        "fa_per_day": 0.0,
+        "triggers_total": 0,
+        "median_delay_min": null
+      },
+      {
+        "threshold": 192.882105,
+        "recall": 0.0,
+        "detected": 0,
+        "n_events": 60,
+        "false_alarms": 0,
+        "fa_per_day": 0.0,
+        "triggers_total": 0,
+        "median_delay_min": null
+      }
     ]
   },
+  "expected_model_quality": {
+    "gradient_boosting": {
+      "n": 87695,
+      "mae_kw": 0.3048,
+      "median_abs_kw": 0.0625,
+      "rmse_kw": 0.8499,
+      "bias_kw": 0.1394
+    },
+    "seasonal_profile": {
+      "n": 87695,
+      "mae_kw": 0.342,
+      "median_abs_kw": 0.0708,
+      "rmse_kw": 0.9261,
+      "bias_kw": 0.2863
+    }
+  },
+  "feature_importance": [
+    {
+      "feature": "rolling_mean_60",
+      "mae_increase_kw": 0.16253,
+      "relative_increase": 0.5508
+    },
+    {
+      "feature": "rolling_std_60",
+      "mae_increase_kw": 0.03083,
+      "relative_increase": 0.1045
+    },
+    {
+      "feature": "minute_of_day",
+      "mae_increase_kw": 0.01624,
+      "relative_increase": 0.055
+    },
+    {
+      "feature": "lag_60",
+      "mae_increase_kw": 0.00241,
+      "relative_increase": 0.0082
+    },
+    {
+      "feature": "slot_key",
+      "mae_increase_kw": 0.00057,
+      "relative_increase": 0.0019
+    },
+    {
+      "feature": "slot",
+      "mae_increase_kw": 0.00034,
+      "relative_increase": 0.0012
+    },
+    {
+      "feature": "is_weekend",
+      "mae_increase_kw": 0.0,
+      "relative_increase": 0.0
+    },
+    {
+      "feature": "weekday",
+      "mae_increase_kw": -4e-05,
+      "relative_increase": -0.0001
+    }
+  ],
   "notes": [
-    "Seasonal-profile score at the \u22641 FA/day budget catches 0/60 injected surges (T=310.45). Its cheapest point with any detection is T=60.15: 3/60 detected at 1.35 FA/day (above budget) \u2014 the profile-only score is too noisy for this budget; M12 tests the GBM expected-usage model."
+    "Holdout slice (2015-02-01 onward) is untouched by tune-slice tuning; final frozen-threshold evaluation is M13.",
+    "gradient_boosting kept as main detector: recall 9/60 (15.0%) at 0.968 FA/day beats/matches rolling z-score 13.3% at 0.903 FA/day and seasonal-profile 0.0% at 0.000 FA/day."
   ]
 }

@@ -1,0 +1,9 @@
+feature,mae_increase_kw,relative_increase
+rolling_mean_60,0.16253,0.5508
+rolling_std_60,0.03083,0.1045
+minute_of_day,0.01624,0.055
+lag_60,0.00241,0.0082
+slot_key,0.00057,0.0019
+slot,0.00034,0.0012
+is_weekend,0.0,0.0
+weekday,-4e-05,-0.0001
