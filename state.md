@@ -4,10 +4,10 @@
 > before touching anything else, then read `docs/spec.md` and `docs/decisions.md`.
 > This file is the single source of truth for **how much is done and what is left**.
 
-- **Last updated:** 2026-12-31
-- **Current milestone:** M9 — Minimal Streamlit dashboard
-- **Overall progress:** 9 / 16 milestones done (M0–M8 done; M9 next)
-- **Next action:** start M9 — read-only Streamlit dashboard (`src/energy_anomaly/dashboard.py`), light neutral `.streamlit/config.toml` (no neon/gradients), sections: status header, actual vs expected band with flagged points, events & alerts table, data-quality summary; run on `data/replay.db` demo state, save screenshot to `reports/dashboard.png`
+- **Last updated:** 2027-01-01
+- **Current milestone:** M10 — Anomaly injection engine (real appliance-profile replay)
+- **Overall progress:** 10 / 16 milestones done (M0–M9 done; M10 next)
+- **Next action:** start M10 — `scripts/inject.py` + evaluation injection module: extract real high-power appliance episodes from REFIT channels (House 1 washer-dryer/washing machine/dishwasher, House 2 kettle, House 5 tumble dryer/kettle), resample to 1-min kW, add to aggregate at contextually unusual timestamps in tune/holdout slices only, magnitude/duration tiers, manifests + sanity plots, fit-slice guard test (≥ 50 events per slice)
 
 ---
 
@@ -61,7 +61,7 @@ Each milestone is one sprint (~150–200 agent requests). Dependencies are hard 
 | M6 | Event lifecycle (persistence, dedup, re-arm) & alert payload | M5 | `done` |
 | M7 | Telegram delivery with chart snapshot & dry-run mode | M6 | `done` |
 | M8 | Minute pipeline, scheduler & accelerated replay clock | M7 | `done` |
-| M9 | Minimal Streamlit dashboard | M8 (needs M3) | `todo` |
+| M9 | Minimal Streamlit dashboard | M8 (needs M3) | `done` |
 | M10 | Anomaly injection engine (real appliance-profile replay) | M2, M3 | `todo` |
 | M11 | Evaluation harness: split protocol, metrics & baselines | M5, M10 | `todo` |
 | M12 | Gradient-boosted expected-usage model & comparison | M11 | `todo` |
@@ -267,14 +267,30 @@ provided both branches merge back before M13. Keep file ownership disjoint.
 
 ### M9 — Minimal Streamlit dashboard
 **Goal:** a calm, minimal light-theme dashboard fed only from SQLite.
-- Deliverables: `dashboard.py`, `.streamlit/config.toml` (light theme), screenshot in `reports/`.
+- Deliverables: `src/energy_anomaly/dashboard.py` (data layer + Plotly figure + Streamlit
+  render), `.streamlit/config.toml` (light theme, minimal toolbar), `tests/test_dashboard.py`,
+  `reports/dashboard.png`, config `dashboard.chart_hours`; `ENERGY_ANOMALY_DB` env override.
 - Gates:
-  - [ ] Shows: actual vs expected band, flagged points, event/alert table with status,
-        data-quality summary; refresh reflects new DB rows
-  - [ ] Style checklist: light neutral background, dark grey text, one muted accent,
-        restrained red for anomalies, no neon/gradients/glows, system sans-serif
-  - [ ] Works from a demo DB with at least one seeded event; screenshot saved
-  - [ ] No alert-sending logic in the dashboard; it only reads
+  - [x] Shows actual vs expected ± spread band, flagged event markers, gap bands, 10-column
+        events & alerts table with alert status, DQ metrics (coverage, valid days,
+        interpolated, longest gap) + range/split caption; refresh reflects new DB rows
+        (loader reads fresh each call; test appends reading+score+event resolution and
+        re-loads; `st.fragment(run_every=refresh_seconds)` auto-refresh). AppTest render:
+        0 exceptions, 1 dataframe, metrics 87.5% / 558.8 / 929 / 59906
+  - [x] Style checklist passes: `.streamlit/config.toml` base light, bg `#FFFFFF`, panel
+        `#F7F7F5`, text `#1F2328`, accent `#2F6F4E`, anomaly `#B42318`, system sans-serif,
+        toolbar minimal; palette test allows only the 8 documented light/neutral colours;
+        no gradients/glows/custom CSS; screenshot visually checked
+  - [x] Demo DB with a surfaced event: fresh replay 2015-01-06 09:43→09:47 in
+        `data/replay.db` → ACTIVE event #1 (onset 09:46, peak 10.36 kW vs 0.23 kW,
+        44.7× usual, score 132.3, alert `Dry-run`); screenshot `reports/dashboard.png`
+        (1280 px viewport, full page) shows header status, chart with `Event #1` marker,
+        table and DQ; real browser render via system Chrome (Playwright) + Streamlit AppTest
+  - [x] Read-only, no alert-sending/tuning: `open_readonly` uses SQLite `mode=ro`
+        (INSERT/DELETE raise OperationalError — tested); source scan test forbids
+        send/deliver/EventEngine/tune references; empty/missing/unreadable DB handled
+        with plain messages
+  - [x] `pytest`: 93 passed (10 new dashboard tests)
 
 ### M10 — Anomaly injection engine (real appliance-profile replay)
 **Goal:** realistic labelled spikes for evaluation, never touching training data.
@@ -374,6 +390,7 @@ Resolve blockers here as they clear, with date + how. Never ask for Telegram cre
 | 2026-12-31 | M6 | Added `EventEngine` (PENDING/ACTIVE/RESOLVED state machine with hits, hysteresis, one alert/event, restart-safe `last_processed_ts` guard), `alerts.py` (payload, text formatter, chart snapshot), schema v2 (`events.hits` + migration), alerting config, lifecycle tests; smoke-ran 3 tune days through the engine | `pytest`: 59 passed; smoke: 2 events + 2 alerts + charts for 2015-01-05→08; `tests/test_lifecycle.py` |
 | 2026-12-31 | M7 | Added Telegram delivery: `send_telegram_alert` (sendPhoto + caption / sendMessage fallback, retries, token redaction), `deliver_alert` (dry-run default, already-sent guard, `alerts.ok/error` updates, never raises), `alerting.telegram` config, `scripts/send_test_alert.py`, 14 tests; user filled `.env`; ran dry-run then live send test | `pytest`: 73 passed; live test → `sent`, `sendPhoto`, message_id 3, attempts 1, DB ok=1; dry-run logged payload |
 | 2026-12-31 | M8 | Added `pipeline.py` (Pipeline.run_once, Live/Replay/Fixed clocks, expected-model loader, `prepare_replay_db`, crash-safe pending-alert recovery before cursor advance), `scripts/replay_demo.py`, `scripts/scheduler.py` (APScheduler; fixed per-tick thread-local SQLite connection), CLI `run-once`, `pipeline:`/`replay:` config, 10 pipeline tests; dry-run now marks `error='dry_run (not sent)'`; ran real replay + scheduler + resume evidence | `pytest`: 83 passed; real replay 09:43→09:50: 1 event + 1 dry-run alert at 09:47; scheduler 8 ticks log; resume run delivered alert after re-run; `reports/replay_demo.log`, `reports/scheduler_dry_run.log`, `reports/replay_resume.log` |
+| 2027-01-01 | M9 | Added read-only Streamlit dashboard (`dashboard.py`: ro SQLite loader, Plotly actual/expected band + event markers + gap bands, 10-col events/alerts table, DQ metrics, `st.fragment` auto-refresh), light minimal `.streamlit/config.toml`, `dashboard.chart_hours` config, 10 dashboard tests; demo replay to ACTIVE state at 09:47 and rendered screenshot via system Chrome/Playwright + AppTest | `pytest`: 93 passed; `reports/dashboard.png` (Surge active, Event #1 10.36 kW vs 0.23 kW, Alert Dry-run, 87.5% coverage); read-only + no-sending tests pass |
 
 ---
 

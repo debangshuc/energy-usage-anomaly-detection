@@ -90,4 +90,5 @@ alerting:
 # Telegram credentials are read from .env (gitignored): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
 
 dashboard:
-  refresh_seconds: 30
+  refresh_seconds: 30                   # st.fragment auto-refresh interval (0 = manual reload)
+  chart_hours: 24                       # hours shown in the usage chart (ends at last scored minute)

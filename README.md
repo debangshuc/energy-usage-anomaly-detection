@@ -12,10 +12,22 @@ one explainable Telegram alert per surge to the building manager.
 
 ## Status
 
-M0–M8 done (scaffold, REFIT acquisition, 1-min cleaning, SQLite store, causal features +
+M0–M9 done (scaffold, REFIT acquisition, 1-min cleaning, SQLite store, causal features +
 seasonal-profile baseline, residual scoring + provisional threshold tuning, event lifecycle
-and alert payload, Telegram delivery + dry-run, minute pipeline + scheduler + replay clock).
-Next up: M9 (minimal Streamlit dashboard) — see `state.md` for the live table.
+and alert payload, Telegram delivery + dry-run, minute pipeline + scheduler + replay clock,
+minimal Streamlit dashboard). Next up: M10 (anomaly injection engine) — see `state.md` for
+the live table.
+
+## Dashboard
+
+```powershell
+$env:ENERGY_ANOMALY_DB = "data/replay.db"   # optional: point at the demo replay DB
+.venv\Scripts\python.exe -m streamlit run src/energy_anomaly/dashboard.py
+```
+
+Read-only, light neutral theme (no neon). Shows status, actual vs expected band with
+flagged surges, events/alerts table and data-quality summary. Screenshot:
+`reports/dashboard.png`.
 
 ## Quick start
 

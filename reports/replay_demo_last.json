@@ -1,18 +1,18 @@
 {
   "db": "D:\\energy-usage-anomaly-detection\\data\\replay.db",
   "window": [
-    "2015-01-06 09:46:00",
-    "2015-01-06 09:50:00"
+    "2015-01-06 09:43:00",
+    "2015-01-06 09:47:00"
   ],
   "minutes_replayed": 5,
   "delivery_mode": "dry_run",
-  "cursor": "2015-01-06 09:50:00",
+  "cursor": "2015-01-06 09:47:00",
   "events": [
     {
       "id": 1,
       "onset_ts": "2015-01-06 09:46:00",
-      "resolved_ts": "2015-01-06 09:48:00",
-      "state": "RESOLVED",
+      "resolved_ts": null,
+      "state": "ACTIVE",
       "hits": 2,
       "peak_ts": "2015-01-06 09:47:00",
       "score": 132.3299082904734
