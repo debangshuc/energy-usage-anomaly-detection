@@ -152,6 +152,18 @@ Copy `.env.example` to `.env` (gitignored) and fill `TELEGRAM_BOT_TOKEN` and
 or pass `--live` / set it to `false` for real messages. `python scripts\send_test_alert.py --live`
 sends a `[TEST]` message with a chart.
 
+Alert policy and recovery:
+- `detector.cooldown_minutes` (default **10**; 0 disables) suppresses new events for 10
+  minutes after a resolved one, so oscillating loads cannot spam alerts.
+- `alerting.notify_resolution` (default off) sends one short **"Surge ended"** follow-up
+  when a surge resolves (a `kind='resolution'` alert row; schema v3 `alerts.kind`).
+- Failed deliveries are retried with `python -m energy_anomaly retry-alerts --live`
+  (`--alert-id N ...` to target specific rows; without `--live` it respects
+  `alerting.dry_run` and only reports what would be retried). Dry-run rows are never
+  retried automatically.
+- Message links use `alerting.dashboard_url` (default `http://localhost:8501`) — update it
+  if Streamlit runs on another port.
+
 ## Repo layout
 
 ```

@@ -5,9 +5,9 @@
 > This file is the single source of truth for **how much is done and what is left**.
 
 - **Last updated:** 2027-01-01
-- **Current milestone:** **M18** — Alert robustness: cooldown, retries, resolution notice
-- **Overall progress:** **Phase 1: 16 / 16 done** (M0–M15, tag `v1.0-frozen`) · **Phase 2: 2 / 12 done** (M16–M17 done; M18 next)
-- **Next action:** start **M18** — `detector.cooldown_minutes` (default 10, restart-safe, tested on oscillating scores), `energy-anomaly retry-alerts` for real failed deliveries (never dry-run), optional `alerting.notify_resolution` (default off; alert kind migration), dashboard URL/port docs; all tests green, v1 frozen files untouched. Phase 2 order: M16–M18 → M19–M21 → M22–M24 → M25–M27. Confirmed by user: **P1 MIT licence**, **P2 docs stay local**, **P3 v2 success criteria accepted**.
+- **Current milestone:** **M19** — Uncertainty statistics for reports (v1 supplementary)
+- **Overall progress:** **Phase 1: 16 / 16 done** (M0–M15, tag `v1.0-frozen`) · **Phase 2: 3 / 12 done** (M16–M18 done; M19 next)
+- **Next action:** start **M19** — bootstrap CI utilities (fixed seed, unit-tested), `reports/v1_uncertainty.{json,md}` computed from saved frozen v1 counts only (NO holdout re-scoring/re-tuning), explicit "±1–2 events is noise" note, guard test that v1 frozen files stay byte-unchanged. Phase 2 order: M16–M18 → M19–M21 → M22–M24 → M25–M27. Confirmed by user: **P1 MIT licence**, **P2 docs stay local**, **P3 v2 success criteria accepted**.
 - **v1 freeze rule (do not break):** M13 outputs are frozen evidence — never edit/regenerate/retune `reports/final_results.*`, `reports/freeze_manifest.json`, `reports/real_flag_review.{csv,md,json}`, `reports/final_summary.png`, `reports/results.*` (unless proven byte/numerically identical by a parity test), `reports/injections/{tune,holdout}_manifest.json`, commit `d17faba` / tag `v1.0-frozen`, or the `evaluation.holdout_evaluated` state. Phase 2 detection work happens only in M25–M27 with separate v2 paths/version.
 - **M13 final headline (frozen hist-gbm-v1, thresholds 13.0/6.5):** House 1 holdout 17/60 (28.3%) recall, 150 FA (0.941/day), median delay 1.0 min; unseen House 2 9/60 (15.0%) at 0.791 FA/day; unseen House 5 16/60 (26.7%) at 0.931 FA/day; 20 real flags reviewed: all plausible high-power consumption (5 monitored appliance, 5 shower-like ~10 kW, 10 unmonitored 2–4 kW), zero artefacts.
 
@@ -78,7 +78,7 @@ Each milestone is one sprint (~150–200 agent requests). Dependencies are hard 
 | M15 | Demo rehearsal & final acceptance | M14 | `done` |
 | **M16** | **Phase 2 — Dashboard insights & chart polish** | M15 | `done` |
 | **M17** | **Phase 2 — Dashboard event detail & filters** | M16 | `done` |
-| **M18** | **Phase 2 — Alert robustness: cooldown, retry, resolution notice** | M16 (parallel-safe with M17) | `todo` |
+| **M18** | **Phase 2 — Alert robustness: cooldown, retry, resolution notice** | M16 (parallel-safe with M17) | `done` |
 | **M19** | **Phase 2 — Uncertainty statistics for reports (v1 supplementary)** | M15 | `todo` |
 | **M20** | **Phase 2 — Operating curve & explained-vs-unexplained flag analysis** | M19 | `todo` |
 | **M21** | **Phase 2 — Evaluation tooling speedup & parity** | M19 | `todo` |
@@ -609,22 +609,43 @@ are sequential and must not start before M24 closes the v1.1 polish/report pack.
 
 ### M18 — Alert robustness: cooldown, retries, resolution notice
 **Goal:** no alert storms from oscillating loads, recover failed deliveries, close the loop.
-- Deliverables: `detector.py` cooldown, `alerts.py`/CLI retry + optional resolution notice,
-  schema migration if needed, config keys, tests, docs/README.
+- Deliverables: `store.py` schema v3 (`alerts.kind`, `UNIQUE(event_id, kind)`, table-rebuild
+  migration), `detector.py` cooldown + resolution notice, `alerts.py`
+  (`build_resolution_payload`, `format_resolution_message`, `retry_failed_alerts`),
+  `cli.py` `retry-alerts`, `pipeline.py` delivers resolution notices, dashboard join
+  activation-only, config keys, tests, docs.
 - Gates:
-  - [ ] `detector.cooldown_minutes` (default 10; 0 disables) enforced after a RESOLVED event
-        before a new ACTIVE event may fire; persisted/restart-safe; tested with an
-        oscillating-score synthetic series; PENDING/event guards unaffected
-  - [ ] Optional `alerting.notify_resolution` (default false): one short "surge ended" message
-        on resolution; schema migration (e.g. alerts.kind + UNIQUE(event_id, kind)) or
-        clearly documented alternative; idempotent; one alert per kind; tested
-  - [ ] `energy-anomaly retry-alerts` (and/or script) retries alerts with `ok=0` and a real
-        error (never `dry_run`), logs outcomes, dedup-safe; mocked-session tests; respects
-        `dry_run`
-  - [ ] Dashboard URL/port consistency documented and tested (alert link uses config
-        `alerting.dashboard_url`; note for `--server.port` changes in runbook/README)
-  - [ ] All lifecycle/pipeline/alert tests green; docs/spec + README + demo runbook updated;
-        v1 frozen reports/artifacts untouched
+  - [x] **Cooldown:** `detector.cooldown_minutes: 10` (0 disables; negative rejected)
+        wired through `EventEngine` init + `from_config`; checked only when IDLE against the
+        latest RESOLVED `resolved_ts`; suppressed readings return `cooldown_suppressed`
+        without PENDING/ACTIVE rows or alerts; exact boundary resolved+10 allowed (minute 3
+        & 11 suppressed after resolved at 2, minute 12 pending); restart-safe via events
+        table (reopen: minute 5 suppressed, minute 12 allowed); PENDING/ACTIVE unaffected;
+        cooldown 0 re-arms immediately — all tested
+  - [x] **Resolution notice:** `alerting.notify_resolution: false` default; when true the
+        RESOLVED transition inserts one `kind='resolution'` alert row (schema v3) and
+        returns its id; payload builder/formatter produce "Surge ended / Time start → end /
+        Duration / Peak vs expected (× usual) / Event # | Dashboard"; no chart; idempotent
+        by state machine + UNIQUE(event_id, kind) (duplicate raises IntegrityError);
+        default-off path creates no second row; migration rebuilds old alerts table
+        preserving id/rows/cascade (tested old id 4 → activation, new resolution id 5, FK
+        cascade + foreign_key_check clean); pipeline delivers activation then resolution
+        text-only via Telegram session (2 calls, both `ok=1`; "Duration: 4 min"); dashboard
+        activation-only join prevents duplicate event rows (tested)
+  - [x] **Retry CLI:** `retry_failed_alerts` + `energy-anomaly retry-alerts [--db]
+        [--alert-id N ...] [--live]`; selects `ok=0 AND error IS NOT NULL AND error !=
+        dry_run`; dry-run rows and already-sent rows untouched; respects `alerting.dry_run`
+        (status `skipped_dry_run`, zero network calls, rows unchanged); live retries go
+        through `deliver_alert`, update `ok/error` (sanitised), handle API errors and
+        missing credentials without raising (`partial_failure`), support id filter and
+        `nothing_to_retry` — mocked-session tests pass
+  - [x] **Dashboard URL/port:** `alerting.dashboard_url` flows through
+        `EventEngine.from_config` into both activation and resolution message texts (tested
+        custom `http://localhost:8502`; old alerts keep sent URL); README + runbook note to
+        update `dashboard_url` when Streamlit runs on another port
+  - [x] All lifecycle/pipeline/alert/dashboard/store tests green: full **`pytest`: 150
+        passed**; docs/spec §5.4/§6 + decisions D45 + README updated; v1 frozen
+        reports/artifacts untouched (git status shows only code/config/tests/docs/state).
 - Note: cooldown/notification changes are policy-only; existing v1 reports stay historical.
 
 ### M19 — Uncertainty statistics for reports (v1 supplementary)
@@ -815,6 +836,7 @@ Resolve blockers here as they clear, with date + how. Never ask for Telegram cre
 | 2027-01-01 | Phase 2 | User approved all improvement tracks; added Phase 2 milestones **M16–M27** (0/12 todo) with priority order: UX/alert robustness (M16–M18) → evaluation credibility & speed (M19–M21) → CI/licence/reproducibility/report (M22–M24) → v2 detection under fresh protocol (M25–M27); added immutability rule for v1.0-frozen outputs (D43) and open questions P1–P3 | `state.md` (Phase 2 section + table + blockers), `docs/decisions.md` D43; no code/data changed yet |
 | 2027-01-01 | Phase 2 / M16 | Confirmed P1 MIT, P2 docs local, P3 criteria (D44). Dashboard polish: score panel (residual score + alert 13.0/recovery 6.5 lines + confirmation diamonds), expected band clipped ≥0, `dashboard.stale_after_minutes=60` stale detection + "Data may be stale" message, Refresh button, caption wording; 4 new tests incl. Streamlit AppTest; refreshed active & resolved screenshots; v1 frozen files untouched | `pytest`: 133 passed; `reports/dashboard.png`, `reports/demo_live_dashboard.png` refreshed; `src/energy_anomaly/dashboard.py`, `config.yaml` |
 | 2027-01-01 | Phase 2 / M17 | Dashboard event detail & filters: enriched events with alert payload fields; `filter_events` (state + window/explicit range), `build_event_detail` + chart resolution fallback; State/Window/Inspect-event selectboxes, "Showing X of Y events" caption, detail metrics/status/alert text/chart snapshot; 4 new tests incl. AppTest filter switching & detail card; refreshed both screenshots; README + reports index updated; v1 frozen files untouched | `pytest`: 137 passed (18 dashboard tests); `reports/dashboard.png`, `reports/demo_live_dashboard.png` show filters + detail card with chart; no read-only violations |
+| 2027-01-01 | Phase 2 / M18 | Alert robustness: schema v3 `alerts.kind` + `UNIQUE(event_id, kind)` with table-rebuild migration; EventEngine `cooldown_minutes=10` (suppressed within 10 min after RESOLVED, restart-safe, boundary tested) and `notify_resolution` (default off; one text-only "Surge ended" alert row; pipeline delivers both kinds; dashboard joins activation only); `retry_failed_alerts` + `energy-anomaly retry-alerts` (real failures only, respects dry_run, never raises, id filter); config keys `detector.cooldown_minutes`, `alerting.notify_resolution`; dashboard_url flow tested; 13 new/updated tests; docs/spec/decisions D45/README updated; v1 frozen files untouched | `pytest`: 150 passed; CLI `retry-alerts --help` OK; new lifecycle/alerts/pipeline/store/dashboard tests pass |
 
 ---
 

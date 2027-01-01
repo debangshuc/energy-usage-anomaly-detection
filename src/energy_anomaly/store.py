@@ -25,7 +25,21 @@ import pandas as pd
 
 from energy_anomaly.config import load_config, resolve_path
 
-SCHEMA_VERSION = 2  # v2: events.hits (consecutive alert-level readings while PENDING)
+SCHEMA_VERSION = 3  # v3: alerts.kind + UNIQUE(event_id, kind) (activation / resolution notices)
+
+ALERTS_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS alerts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id INTEGER NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL DEFAULT 'activation' CHECK (kind IN ('activation', 'resolution')),
+    created_at TEXT NOT NULL,
+    channel TEXT NOT NULL,
+    ok INTEGER NOT NULL DEFAULT 0 CHECK (ok IN (0, 1)),
+    error TEXT,
+    payload TEXT NOT NULL,
+    UNIQUE(event_id, kind)
+);
+"""
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS readings (
@@ -62,15 +76,7 @@ CREATE TABLE IF NOT EXISTS events (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_events_one_open
     ON events((1)) WHERE state IN ('PENDING', 'ACTIVE');
 
-CREATE TABLE IF NOT EXISTS alerts (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    event_id INTEGER NOT NULL UNIQUE REFERENCES events(id) ON DELETE CASCADE,
-    created_at TEXT NOT NULL,
-    channel TEXT NOT NULL,
-    ok INTEGER NOT NULL DEFAULT 0 CHECK (ok IN (0, 1)),
-    error TEXT,
-    payload TEXT
-);
+""" + ALERTS_TABLE_SQL + """
 
 CREATE TABLE IF NOT EXISTS meta (
     key TEXT PRIMARY KEY,
@@ -129,6 +135,25 @@ def init_db(db_path: str | Path) -> Path:
             event_cols = {row[1] for row in conn.execute("PRAGMA table_info(events)")}
             if "hits" not in event_cols:
                 conn.execute("ALTER TABLE events ADD COLUMN hits INTEGER NOT NULL DEFAULT 0")
+
+        # v3 migration: alerts gets kind + UNIQUE(event_id, kind) instead of UNIQUE(event_id).
+        # SQLite cannot alter constraints in place, so rebuild the table preserving rows.
+        alert_cols = {row[1] for row in conn.execute("PRAGMA table_info(alerts)")}
+        if alert_cols and "kind" not in alert_cols:
+            conn.execute("PRAGMA foreign_keys = OFF")
+            try:
+                with conn:
+                    conn.execute("ALTER TABLE alerts RENAME TO alerts_v2")
+                    conn.execute(ALERTS_TABLE_SQL)
+                    conn.execute(
+                        "INSERT INTO alerts(id, event_id, kind, created_at, channel, ok, error, payload) "
+                        "SELECT id, event_id, 'activation', created_at, channel, ok, error, payload FROM alerts_v2"
+                    )
+                    conn.execute("DROP TABLE alerts_v2")
+            finally:
+                conn.execute("PRAGMA foreign_keys = ON")
+
+        with conn:
             conn.execute(
                 "INSERT INTO meta(key, value) VALUES('schema_version', ?) "
                 "ON CONFLICT(key) DO UPDATE SET value = excluded.value",

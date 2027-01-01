@@ -96,9 +96,80 @@ def test_init_db_migrates_old_events_table(tmp_path):
     init_db(db)
     conn = connect(db)
     try:
+        from energy_anomaly.store import SCHEMA_VERSION
+
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(events)")}
         assert "hits" in cols
-        assert get_meta(conn, "schema_version") == 2
+        assert get_meta(conn, "schema_version") == SCHEMA_VERSION
+    finally:
+        conn.close()
+
+
+def test_init_db_migrates_old_alerts_table_to_kinds(tmp_path):
+    import sqlite3
+
+    from energy_anomaly.store import SCHEMA_VERSION
+
+    db = tmp_path / "old_v2.db"
+    raw = sqlite3.connect(db)
+    raw.executescript(
+        """
+        CREATE TABLE events (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            onset_ts TEXT NOT NULL, resolved_ts TEXT,
+            state TEXT NOT NULL CHECK (state IN ('PENDING','ACTIVE','RESOLVED')),
+            hits INTEGER NOT NULL DEFAULT 0,
+            peak_ts TEXT, peak_kw REAL, expected_kw REAL, score REAL, multiplier REAL,
+            created_at TEXT NOT NULL, updated_at TEXT NOT NULL
+        );
+        CREATE TABLE alerts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            event_id INTEGER NOT NULL UNIQUE REFERENCES events(id) ON DELETE CASCADE,
+            created_at TEXT NOT NULL, channel TEXT NOT NULL,
+            ok INTEGER NOT NULL DEFAULT 0 CHECK (ok IN (0,1)),
+            error TEXT, payload TEXT
+        );
+        CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        INSERT INTO meta(key, value) VALUES('schema_version', '2');
+        INSERT INTO events(id, onset_ts, resolved_ts, state, hits, created_at, updated_at)
+            VALUES(1, '2024-01-01 00:00:00', '2024-01-01 00:05:00', 'RESOLVED', 2, 'x', 'x');
+        INSERT INTO alerts(id, event_id, created_at, channel, ok, error, payload)
+            VALUES(4, 1, '2024-01-01T00:01:00Z', 'telegram', 1, NULL, '{"text": "old alert"}');
+        """
+    )
+    raw.commit()
+    raw.close()
+
+    init_db(db)
+    conn = connect(db)
+    try:
+        cols = {r["name"]: r for r in conn.execute("PRAGMA table_info(alerts)")}
+        assert "kind" in cols and cols["kind"]["dflt_value"] is not None
+        assert get_meta(conn, "schema_version") == SCHEMA_VERSION
+        old = dict(conn.execute("SELECT * FROM alerts WHERE id = 4").fetchone())
+        assert old["kind"] == "activation" and old["ok"] == 1
+        assert json.loads(old["payload"])["text"] == "old alert"
+        assert old["event_id"] == 1
+
+        # both kinds allowed per event; duplicate activation still rejected
+        with conn:
+            cur = conn.execute(
+                "INSERT INTO alerts(event_id, kind, created_at, channel, ok, payload) "
+                "VALUES(1, 'resolution', 'x', 'telegram', 0, '{}')"
+            )
+            resolution_id = cur.lastrowid
+        assert resolution_id == 5  # AUTOINCREMENT continues after the preserved id 4
+        with pytest.raises(sqlite3.IntegrityError):
+            with conn:
+                conn.execute(
+                    "INSERT INTO alerts(event_id, kind, created_at, channel, ok, payload) "
+                    "VALUES(1, 'activation', 'x', 'telegram', 0, '{}')"
+                )
+        # FK cascade still works after the table rebuild
+        with conn:
+            conn.execute("DELETE FROM events WHERE id = 1")
+        assert conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 0
+        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
     finally:
         conn.close()
 

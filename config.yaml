@@ -90,6 +90,7 @@ detector:
   alert_threshold: null                 # set by scripts/tune_threshold.py (also stored in DB meta)
   recovery_threshold: null              # set by tuning = alert_threshold * recovery_ratio
   recovery_ratio: 0.5                   # hysteresis: re-arm when score < recovery_threshold
+  cooldown_minutes: 10                  # after a RESOLVED event, suppress new events for this long (0 disables)
   detection_window_minutes: 5           # evaluation tolerance for "detected"
 
 tuning:
@@ -162,7 +163,8 @@ injection:
 alerting:
   dry_run: true                         # true = log payload, do not call Telegram
   channel: "telegram"
-  dashboard_url: "http://localhost:8501"
+  dashboard_url: "http://localhost:8501"   # also used in alert links; change if streamlit runs on another port
+  notify_resolution: false              # true = send one short "surge ended" notice on RESOLVED (kind=resolution)
   advice_line: "Check whether high-power equipment is running unexpectedly (heater, water heater, pumps, etc.)."
   chart_dir: "artifacts/charts"         # gitignored event chart snapshots
   chart_lookback_minutes: 30            # minutes of history shown in the alert chart

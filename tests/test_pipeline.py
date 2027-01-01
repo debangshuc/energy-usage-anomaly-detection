@@ -93,7 +93,7 @@ def _cfg(dry_run=True, cold_start_days=0):
     return cfg
 
 
-def _engine(conn, tmp_path, persistence=2, make_chart=True):
+def _engine(conn, tmp_path, persistence=2, make_chart=True, **kwargs):
     return EventEngine(
         conn,
         10.0,
@@ -103,6 +103,7 @@ def _engine(conn, tmp_path, persistence=2, make_chart=True):
         chart_dir=tmp_path / "charts",
         chart_lookback_minutes=30,
         make_chart=make_chart,
+        **kwargs,
     )
 
 
@@ -316,6 +317,47 @@ def test_seeded_surge_triggers_alert_through_live_delivery(db, tmp_path):
     assert alert["ok"] == 1 and alert["error"] is None
     assert table_counts(conn)["events"] == 1 and table_counts(conn)["alerts"] == 1
     assert table_counts(conn)["scores"] == n
+
+
+def test_pipeline_delivers_resolution_notice_when_enabled(db, tmp_path):
+    conn, _ = db
+    n = 12
+    times = idx(n)
+    powers = np.full(n, 0.3)
+    powers[5:8] = 4.3
+    _insert(conn, times, powers)
+    session = FakeSession()
+    clock = ReplayClock(times[0], times[-1])
+    pipe = Pipeline(
+        conn, _cfg(dry_run=False), clock=clock, model=StubModel(),
+        engine=_engine(conn, tmp_path, make_chart=False, notify_resolution=True),
+        dry_run=False, credentials=CREDS, session=session, sleep=lambda s: None,
+    )
+    per_minute = []
+    for _ in range(n):
+        per_minute.append(pipe.run_once())
+        clock.advance()
+
+    assert per_minute[5]["action_counts"] == {"pending": 1}
+    assert per_minute[6]["action_counts"] == {"activated": 1} and per_minute[6]["alerts_created"] == 1
+    assert per_minute[7]["action_counts"] == {"active": 1}
+    assert per_minute[8]["action_counts"] == {"resolved": 1}
+    assert per_minute[8]["alerts_created"] == 1  # the resolution notice
+    assert per_minute[8]["deliveries"][0]["status"] == "sent"
+
+    # two text-only Telegram calls: activation then resolution
+    assert len(session.calls) == 2
+    texts = [call[1]["data"]["text"] for call in session.calls]
+    assert texts[0].startswith("Unusual electricity surge detected")
+    assert texts[1].startswith("Surge ended")
+    assert "Duration: 4 min" in texts[1]  # onset minute 5 -> resolved minute 8 inclusive
+
+    rows = [dict(r) for r in conn.execute("SELECT kind, ok, error, payload FROM alerts ORDER BY id")]
+    assert [(r["kind"], r["ok"], r["error"]) for r in rows] == [("activation", 1, None), ("resolution", 1, None)]
+    assert json.loads(rows[1]["payload"])["kind"] == "resolution"
+    assert table_counts(conn)["events"] == 1 and table_counts(conn)["alerts"] == 2
+    # cooldown stays in effect after resolution: nothing unexpected happened at minutes 9..11
+    assert per_minute[9]["alerts_created"] == 0 and per_minute[9]["action_counts"] == {"none": 1}
 
 
 # -------------------------------------------------------------- cold start

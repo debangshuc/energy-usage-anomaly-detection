@@ -10,9 +10,13 @@ import pytest
 import requests
 
 from energy_anomaly.alerts import (
+    DRY_RUN_ERROR,
     build_event_payload,
+    build_resolution_payload,
     deliver_alert,
     format_event_message,
+    format_resolution_message,
+    retry_failed_alerts,
     send_telegram_alert,
 )
 from energy_anomaly.config import TelegramCredentials
@@ -268,3 +272,198 @@ def test_deliver_uses_config_defaults_when_dry_run_not_passed(alert_db):
     session = FakeSession([_ok(1)])
     res2 = deliver_alert(conn, alert_id, _cfg(dry_run=True), credentials=CREDS, dry_run=False, session=session)
     assert res2["status"] == "sent"
+
+
+# ------------------------------------------------ resolution notice (M18)
+
+
+def test_resolution_payload_and_message():
+    payload = build_resolution_payload(
+        event_id=4,
+        onset_ts="2024-03-05 14:25:00",
+        resolved_ts="2024-03-05 14:31:00",
+        peak_kw=6.4,
+        expected_kw=1.1,
+        score=15.14,
+        dashboard_url="http://localhost:8502",
+    )
+    assert payload["kind"] == "resolution" and payload["event_id"] == 4
+    assert payload["duration_min"] == 7
+    assert payload["multiplier"] == pytest.approx(6.4 / 1.1, abs=0.01)
+    assert payload["time_label"] == "Tue 14:31 UTC"
+    assert payload["chart_path"] is None
+    msg = format_resolution_message(payload)
+    assert msg.splitlines() == [
+        "Surge ended",
+        "Time: Tue 14:25 UTC → Tue 14:31 UTC",
+        "Duration: 7 min",
+        "Peak: 6.40 kW vs 1.10 kW expected (5.8× the usual for this hour)",
+        "Event #4 | Dashboard: http://localhost:8502",
+    ]
+
+    # without peak/expected values the Peak line is omitted; duration is inclusive
+    bare = build_resolution_payload(
+        event_id=5, onset_ts="2024-03-05 14:25:00", resolved_ts="2024-03-05 14:26:00",
+        dashboard_url="http://dash",
+    )
+    assert bare["multiplier"] is None and bare["duration_min"] == 2
+    text = format_resolution_message(bare)
+    assert "Surge ended" in text and "Peak:" not in text
+    assert text.endswith("Event #5 | Dashboard: http://dash")
+
+
+def _add_event(conn, onset="2024-03-05 14:25:00"):
+    with conn:
+        cur = conn.execute(
+            "INSERT INTO events(onset_ts, state, hits, created_at, updated_at) VALUES(?, 'RESOLVED', 2, ?, ?)",
+            (onset, utc_now_iso(), utc_now_iso()),
+        )
+    return int(cur.lastrowid)
+
+
+def _add_alert(conn, event_id, kind, ok, error, payload):
+    with conn:
+        cur = conn.execute(
+            "INSERT INTO alerts(event_id, kind, created_at, channel, ok, error, payload) "
+            "VALUES(?, ?, ?, 'telegram', ?, ?, ?)",
+            (event_id, kind, utc_now_iso(), ok, error, json.dumps(payload)),
+        )
+    return int(cur.lastrowid)
+
+
+def test_deliver_resolution_alert_uses_text_only_and_updates_row(tmp_path):
+    db = tmp_path / "resolution.db"
+    init_db(db)
+    conn = connect(db)
+    try:
+        eid = _add_event(conn)
+        payload = build_resolution_payload(
+            event_id=eid, onset_ts="2024-03-05 14:25:00", resolved_ts="2024-03-05 14:31:00",
+            peak_kw=6.4, expected_kw=1.1, dashboard_url="http://localhost:8501",
+        )
+        payload["text"] = format_resolution_message(payload)
+        aid = _add_alert(conn, eid, "resolution", 0, None, payload)
+
+        session = FakeSession([_ok(321)])
+        res = deliver_alert(conn, aid, _cfg(), credentials=CREDS, session=session, sleep=lambda s: None)
+        assert res["ok"] is True and res["status"] == "sent"
+        assert res["method"] == "sendMessage" and res["message_id"] == 321
+        assert len(session.calls) == 1
+        url, kwargs = session.calls[0]
+        assert url.endswith("/sendMessage") and "files" not in kwargs
+        assert kwargs["data"]["text"].startswith("Surge ended")
+        row = dict(conn.execute("SELECT ok, error, kind FROM alerts WHERE id = ?", (aid,)).fetchone())
+        assert row == {"ok": 1, "error": None, "kind": "resolution"}
+    finally:
+        conn.close()
+
+
+def _retry_fixture(tmp_path):
+    db = tmp_path / "retry.db"
+    init_db(db)
+    conn = connect(db)
+    e1 = _add_event(conn, "2024-03-05 14:25:00")
+    e2 = _add_event(conn, "2024-03-05 15:00:00")
+    e3 = _add_event(conn, "2024-03-05 16:00:00")
+    act = _payload(text="[activation] Unusual electricity surge detected")
+    res_p = build_resolution_payload(
+        event_id=e1, onset_ts="2024-03-05 14:25:00", resolved_ts="2024-03-05 14:31:00",
+        peak_kw=6.4, expected_kw=1.1, dashboard_url="http://localhost:8501",
+    )
+    res_p["text"] = format_resolution_message(res_p)
+    a_act = _add_alert(conn, e1, "activation", 0, "Telegram API error: HTTP 500", act)
+    a_res = _add_alert(conn, e1, "resolution", 0, "ConnectionError: old failure", res_p)
+    a_dry = _add_alert(conn, e2, "activation", 0, DRY_RUN_ERROR, _payload(text="[dry]"))
+    a_sent = _add_alert(conn, e3, "activation", 1, None, _payload(text="[sent]"))
+    return conn, a_act, a_res, a_dry, a_sent
+
+
+def test_retry_failed_alerts_retries_only_real_failures(tmp_path):
+    conn, a_act, a_res, a_dry, a_sent = _retry_fixture(tmp_path)
+    try:
+        session = FakeSession([_ok(501), _ok(502)])
+        res = retry_failed_alerts(conn, _cfg(dry_run=False), credentials=CREDS, session=session, sleep=lambda s: None)
+        assert res["status"] == "ok"
+        assert res["candidates"] == [a_act, a_res]
+        assert res["attempted"] == 2 and res["sent"] == 2 and res["failed"] == 0
+        assert [r["message_id"] for r in res["results"]] == [501, 502]
+        # activation + resolution are both text-only here (payloads have no chart)
+        assert len(session.calls) == 2
+        assert session.calls[0][1]["data"]["text"].startswith("[activation]")
+        assert session.calls[1][1]["data"]["text"].startswith("Surge ended")
+
+        rows = {r["id"]: dict(r) for r in conn.execute("SELECT id, kind, ok, error FROM alerts")}
+        assert rows[a_act]["ok"] == 1 and rows[a_act]["error"] is None
+        assert rows[a_res]["ok"] == 1 and rows[a_res]["error"] is None
+        # dry-run rows and already-sent rows are never touched
+        assert rows[a_dry]["ok"] == 0 and rows[a_dry]["error"] == DRY_RUN_ERROR
+        assert rows[a_sent]["ok"] == 1 and rows[a_sent]["error"] is None
+
+        # nothing left to retry
+        again = retry_failed_alerts(conn, _cfg(dry_run=False), credentials=CREDS, session=FakeSession([]))
+        assert again["status"] == "nothing_to_retry" and again["candidates"] == [] and again["attempted"] == 0
+    finally:
+        conn.close()
+
+
+def test_retry_failed_alerts_respects_dry_run_and_alert_id_filter(tmp_path):
+    db = tmp_path / "retry2.db"
+    init_db(db)
+    conn = connect(db)
+    try:
+        e1 = _add_event(conn)
+        a1 = _add_alert(conn, e1, "activation", 0, "HTTP 500 failure", _payload(text="a1"))
+        a2 = _add_alert(conn, e1, "resolution", 0, "HTTP 502 failure", _payload(text="a2"))
+
+        # dry_run=true (config default): no network call, rows left untouched
+        session = FakeSession([])  # would IndexError if called
+        res = retry_failed_alerts(conn, _cfg(dry_run=True), credentials=CREDS, session=session)
+        assert res["status"] == "skipped_dry_run"
+        assert res["candidates"] == [a1, a2] and res["attempted"] == 0
+        assert session.calls == []
+        rows = {r["id"]: dict(r) for r in conn.execute("SELECT id, ok, error FROM alerts")}
+        assert rows[a1]["error"] == "HTTP 500 failure" and rows[a2]["error"] == "HTTP 502 failure"
+
+        # explicit live retry with alert_ids filter touches only the selected alert
+        session2 = FakeSession([_ok(77)])
+        res2 = retry_failed_alerts(conn, _cfg(dry_run=False), alert_ids=[a2], credentials=CREDS,
+                                   session=session2, sleep=lambda s: None)
+        assert res2["status"] == "ok" and res2["candidates"] == [a2]
+        assert res2["attempted"] == 1 and res2["sent"] == 1 and len(session2.calls) == 1
+        rows = {r["id"]: dict(r) for r in conn.execute("SELECT id, ok, error FROM alerts")}
+        assert rows[a2]["ok"] == 1 and rows[a2]["error"] is None
+        assert rows[a1]["ok"] == 0 and rows[a1]["error"] == "HTTP 500 failure"
+    finally:
+        conn.close()
+
+
+def test_retry_failed_alerts_logs_failures_without_raising(tmp_path):
+    db = tmp_path / "retry3.db"
+    init_db(db)
+    conn = connect(db)
+    try:
+        e1 = _add_event(conn)
+        aid = _add_alert(conn, e1, "activation", 0, "old failure", _payload(text="hello"))
+
+        # API error: recorded on the row, no exception
+        session = FakeSession([FakeResponse(400, {"ok": False, "description": "Bad Request: chat not found"})])
+        res = retry_failed_alerts(conn, _cfg(dry_run=False, max_retries=0), credentials=CREDS,
+                                  session=session, sleep=lambda s: None)
+        assert res["status"] == "partial_failure" and res["failed"] == 1 and res["sent"] == 0
+        assert "HTTP 400" in res["results"][0]["error"] and "chat not found" in res["results"][0]["error"]
+        row = dict(conn.execute("SELECT ok, error FROM alerts WHERE id = ?", (aid,)).fetchone())
+        assert row["ok"] == 0 and "HTTP 400" in row["error"]
+
+        # missing credentials: failure logged, no network call, no exception
+        with conn:
+            conn.execute("UPDATE alerts SET ok = 0, error = 'old failure 2' WHERE id = ?", (aid,))
+        empty = FakeSession([])
+        res2 = retry_failed_alerts(conn, _cfg(dry_run=False), credentials=TelegramCredentials(None, None),
+                                   session=empty)
+        assert res2["status"] == "partial_failure" and res2["failed"] == 1
+        assert res2["results"][0]["status"] == "missing_credentials"
+        assert empty.calls == []
+        row = dict(conn.execute("SELECT ok, error FROM alerts WHERE id = ?", (aid,)).fetchone())
+        assert row["ok"] == 0 and "not configured" in row["error"]
+    finally:
+        conn.close()

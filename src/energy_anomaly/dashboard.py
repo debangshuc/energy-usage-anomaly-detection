@@ -363,7 +363,7 @@ def load_dashboard_data(
                 SELECT e.*, a.id AS alert_id, a.ok AS alert_ok, a.error AS alert_error,
                        a.created_at AS alert_created_at, a.channel AS alert_channel,
                        a.payload AS alert_payload
-                FROM events e LEFT JOIN alerts a ON a.event_id = e.id
+                FROM events e LEFT JOIN alerts a ON a.event_id = e.id AND a.kind = 'activation'
                 ORDER BY e.id
                 """
             ).fetchall()

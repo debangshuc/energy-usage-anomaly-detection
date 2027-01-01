@@ -311,7 +311,8 @@ class Pipeline:
                 res = self.engine.process(ts, a, e, s, sc)
                 action = str(res["action"])
                 stats["action_counts"][action] = stats["action_counts"].get(action, 0) + 1
-                if action == "activated" and res.get("alert_id") is not None:
+                if action in ("activated", "resolved") and res.get("alert_id") is not None:
+                    # activation alert, or optional resolution notice when notify_resolution=true
                     stats["alerts_created"] += 1
                     if self.auto_deliver:
                         dres = self._deliver(int(res["alert_id"]))

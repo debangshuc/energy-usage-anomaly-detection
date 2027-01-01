@@ -294,6 +294,13 @@ class EventEngine:
       already-processed timestamp (or anything older) is a no-op ("skipped").
     * Alert rows are inserted with ``ok = 0`` and the full payload + chart path; Telegram
       delivery (M7) updates ``ok``/``error`` later.
+    * **Cooldown (M18):** after a RESOLVED event, new alert-level readings within
+      ``cooldown_minutes`` of its ``resolved_ts`` are suppressed (action
+      ``cooldown_suppressed``; no PENDING/ACTIVE event is created). Persisted implicitly by
+      the RESOLVED row in ``events``, so it survives restarts. 0 disables.
+    * **Resolution notice (M18):** when ``notify_resolution`` is true, resolving an event
+      also inserts one ``alerts`` row with ``kind = 'resolution'`` and returns its id as
+      ``alert_id`` (inserted once; UNIQUE(event_id, kind) guards duplicates).
     """
 
     def __init__(
@@ -303,6 +310,8 @@ class EventEngine:
         recovery_threshold: float,
         *,
         persistence: int = DEFAULT_PERSISTENCE,
+        cooldown_minutes: float = 10.0,
+        notify_resolution: bool = False,
         dashboard_url: str = "http://localhost:8501",
         advice_line: str | None = None,
         channel: str = "telegram",
@@ -321,7 +330,11 @@ class EventEngine:
             raise ValueError("recovery_threshold must be < alert_threshold (hysteresis)")
         if int(persistence) < 1:
             raise ValueError("persistence must be >= 1")
+        if float(cooldown_minutes) < 0:
+            raise ValueError("cooldown_minutes must be >= 0")
         self.persistence = int(persistence)
+        self.cooldown_minutes = float(cooldown_minutes)
+        self.notify_resolution = bool(notify_resolution)
         self.dashboard_url = dashboard_url
         self.advice_line = advice_line or alerts_mod.DEFAULT_ADVICE
         self.channel = channel
@@ -342,6 +355,8 @@ class EventEngine:
             float(alert),
             float(recovery),
             persistence=int(cfg["detector"]["persistence_readings"]),
+            cooldown_minutes=float(cfg["detector"].get("cooldown_minutes", 10.0)),
+            notify_resolution=bool(a.get("notify_resolution", False)),
             dashboard_url=str(a.get("dashboard_url", "http://localhost:8501")),
             advice_line=a.get("advice_line"),
             channel=str(a.get("channel", "telegram")),
@@ -492,10 +507,35 @@ class EventEngine:
                 payload["chart_error"] = chart_error
         payload["text"] = alerts_mod.format_event_message(payload)
         cur = self.conn.execute(
-            "INSERT INTO alerts(event_id, created_at, channel, ok, payload) VALUES(?, ?, ?, 0, ?)",
+            "INSERT INTO alerts(event_id, kind, created_at, channel, ok, payload) VALUES(?, 'activation', ?, ?, 0, ?)",
             (event_id, now, self.channel, json.dumps(payload)),
         )
         return int(cur.lastrowid), payload
+
+    def _create_resolution_notice(
+        self,
+        event_row: sqlite3.Row,
+        resolved_ts: pd.Timestamp,
+        now: str,
+    ) -> int:
+        """Insert the optional one-per-event 'surge ended' alert row (kind=resolution)."""
+        payload = alerts_mod.build_resolution_payload(
+            event_id=int(event_row["id"]),
+            onset_ts=event_row["onset_ts"],
+            resolved_ts=resolved_ts,
+            peak_kw=event_row["peak_kw"],
+            peak_ts=event_row["peak_ts"],
+            expected_kw=event_row["expected_kw"],
+            score=event_row["score"],
+            multiplier=event_row["multiplier"],
+            dashboard_url=self.dashboard_url,
+        )
+        payload["text"] = alerts_mod.format_resolution_message(payload)
+        cur = self.conn.execute(
+            "INSERT INTO alerts(event_id, kind, created_at, channel, ok, payload) VALUES(?, 'resolution', ?, ?, 0, ?)",
+            (int(event_row["id"]), now, self.channel, json.dumps(payload)),
+        )
+        return int(cur.lastrowid)
 
     # -- main entry point ----------------------------------------------------
     def process(
@@ -537,7 +577,20 @@ class EventEngine:
             state_after: str | None = current_state
 
             if open_ev is None:
-                if alert_hit:
+                suppressed = False
+                if alert_hit and self.cooldown_minutes > 0:
+                    last_res = self.conn.execute(
+                        "SELECT resolved_ts FROM events WHERE state = 'RESOLVED' AND resolved_ts IS NOT NULL "
+                        "ORDER BY resolved_ts DESC, id DESC LIMIT 1"
+                    ).fetchone()
+                    if last_res is not None:
+                        try:
+                            delta_min = (t - pd.Timestamp(last_res["resolved_ts"])).total_seconds() / 60.0
+                        except (TypeError, ValueError):
+                            delta_min = None
+                        if delta_min is not None and 0 <= delta_min < self.cooldown_minutes:
+                            suppressed = True
+                if alert_hit and not suppressed:
                     if self.persistence <= 1:
                         event_id = self._insert_event("ACTIVE", 1, t, t, actual_kw, expected_kw, score_f, now)
                         alert_id, _ = self._create_alert(event_id, t, t, actual_kw, expected_kw, spread_kw, score_f, now)
@@ -545,6 +598,8 @@ class EventEngine:
                     else:
                         event_id = self._insert_event("PENDING", 1, t, t, actual_kw, expected_kw, score_f, now)
                         action, state_after = "pending", "PENDING"
+                elif suppressed:
+                    action, state_after, event_id = "cooldown_suppressed", None, None
                 else:
                     action, state_after = "none", None
             elif open_ev["state"] == "PENDING":
@@ -582,6 +637,8 @@ class EventEngine:
                         (ts_s, now, eid),
                     )
                     action, state_after, event_id = "resolved", None, eid
+                    if self.notify_resolution:
+                        alert_id = self._create_resolution_notice(open_ev, t, now)
                 else:
                     if _finite(score_f) and (open_ev["score"] is None or score_f > float(open_ev["score"])):
                         self._update_peak(eid, int(open_ev["hits"]), t, actual_kw, expected_kw, score_f, now)

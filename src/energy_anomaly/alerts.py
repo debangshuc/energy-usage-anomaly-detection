@@ -110,6 +110,58 @@ def format_event_message(payload: Mapping[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def build_resolution_payload(
+    *,
+    event_id: int,
+    onset_ts: Any,
+    resolved_ts: Any,
+    peak_kw: float | None = None,
+    peak_ts: Any | None = None,
+    expected_kw: float | None = None,
+    score: float | None = None,
+    multiplier: float | None = None,
+    dashboard_url: str = "http://localhost:8501",
+) -> dict[str, Any]:
+    """Payload for the optional short 'surge ended' notice (alerts.kind = resolution)."""
+    onset = _naive_ts(onset_ts)
+    resolved = _naive_ts(resolved_ts)
+    mult = multiplier
+    if mult is None and peak_kw is not None and expected_kw is not None:
+        mult = multiplier_of(peak_kw, expected_kw)
+    return {
+        "kind": "resolution",
+        "event_id": int(event_id),
+        "onset_ts": onset.strftime("%Y-%m-%d %H:%M:%S"),
+        "resolved_ts": resolved.strftime("%Y-%m-%d %H:%M:%S"),
+        "time_label": ts_label(resolved),
+        "duration_min": duration_minutes(onset, resolved),
+        "peak_kw": None if peak_kw is None else round(float(peak_kw), 3),
+        "peak_ts": None if peak_ts is None else _naive_ts(peak_ts).strftime("%Y-%m-%d %H:%M:%S"),
+        "expected_kw": None if expected_kw is None else round(float(expected_kw), 3),
+        "score": None if score is None else round(float(score), 2),
+        "multiplier": None if mult is None else round(float(mult), 2),
+        "dashboard_url": dashboard_url,
+        "chart_path": None,
+    }
+
+
+def format_resolution_message(payload: Mapping[str, Any]) -> str:
+    """Short 'surge ended' text (no chart attachment)."""
+    started = _naive_ts(payload["onset_ts"]).strftime("%a %H:%M UTC")
+    ended = _naive_ts(payload["resolved_ts"]).strftime("%a %H:%M UTC")
+    lines = [
+        "Surge ended",
+        f"Time: {started} → {ended}",
+        f"Duration: {payload['duration_min']} min",
+    ]
+    if payload.get("peak_kw") is not None and payload.get("expected_kw") is not None:
+        mult = payload.get("multiplier")
+        mult_txt = f" ({mult:.1f}× the usual for this hour)" if mult is not None else ""
+        lines.append(f"Peak: {payload['peak_kw']:.2f} kW vs {payload['expected_kw']:.2f} kW expected{mult_txt}")
+    lines.append(f"Event #{payload['event_id']} | Dashboard: {payload['dashboard_url']}")
+    return "\n".join(lines)
+
+
 def render_chart_snapshot(
     chart_df: pd.DataFrame,
     payload: Mapping[str, Any],
@@ -405,3 +457,69 @@ def deliver_alert(
     else:
         logger.warning("alert %s delivery failed: %s", alert_id, result.get("error") or result["status"])
     return {**base_result, **result}
+
+
+def retry_failed_alerts(
+    conn: sqlite3.Connection,
+    cfg: Mapping[str, Any] | None = None,
+    *,
+    alert_ids: list[int] | None = None,
+    credentials: Any = None,
+    dry_run: bool | None = None,
+    session: Any = None,
+    sleep: Callable[[float], None] = time.sleep,
+) -> dict[str, Any]:
+    """Retry alerts that previously failed delivery (``ok=0`` with a real error).
+
+    * dry-run-handled rows (``error == 'dry_run (not sent)'``) are never retried;
+    * respects ``alerting.dry_run`` (or an explicit ``dry_run`` override): when true, no
+      network call is made and rows are left untouched (status ``skipped_dry_run``);
+    * each attempt goes through ``deliver_alert`` so ``alerts.ok/error`` are updated and
+      errors stay sanitised; failures never raise.
+    """
+    cfg = cfg or load_config()
+    a = cfg.get("alerting", {}) or {}
+    dry = bool(a.get("dry_run", True)) if dry_run is None else bool(dry_run)
+
+    sql = "SELECT id FROM alerts WHERE ok = 0 AND error IS NOT NULL AND error != ?"
+    params: list[Any] = [DRY_RUN_ERROR]
+    if alert_ids:
+        ids = [int(i) for i in alert_ids]
+        sql += f" AND id IN ({','.join('?' for _ in ids)})"
+        params.extend(ids)
+    sql += " ORDER BY id"
+    selected = [int(r["id"]) for r in conn.execute(sql, params).fetchall()]
+
+    summary: dict[str, Any] = {
+        "status": "ok",
+        "candidates": selected,
+        "attempted": 0,
+        "sent": 0,
+        "failed": 0,
+        "results": [],
+    }
+    if not selected:
+        summary["status"] = "nothing_to_retry"
+        return summary
+    if dry:
+        logger.info(
+            "[dry-run] retry-alerts: %d failed alert(s) would be retried, but alerting.dry_run is true: %s",
+            len(selected), selected,
+        )
+        summary["status"] = "skipped_dry_run"
+        return summary
+
+    for alert_id in selected:
+        res = deliver_alert(
+            conn, alert_id, cfg, credentials=credentials, dry_run=False, session=session, sleep=sleep
+        )
+        summary["attempted"] += 1
+        if res.get("ok"):
+            summary["sent"] += 1
+        else:
+            summary["failed"] += 1
+        summary["results"].append(
+            {k: res.get(k) for k in ("alert_id", "event_id", "status", "ok", "message_id", "error")}
+        )
+    summary["status"] = "ok" if summary["failed"] == 0 else "partial_failure"
+    return summary

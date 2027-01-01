@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import copy
 import json
+import sqlite3
 from pathlib import Path
 
 import numpy as np
@@ -189,9 +191,10 @@ def test_continued_anomaly_no_resend_hysteresis_and_rearm(env):
     assert resolved["state"] == "RESOLVED"
     assert resolved["resolved_ts"] == ts_to_str(minute(4))
 
-    # a later surge creates a new event + a second alert
-    assert feed(engine, minute(10), 20.0)["action"] == "pending"
-    r = feed(engine, minute(11), 20.0)
+    # a later surge (after the default 10-min cooldown from resolved_ts=minute 4) creates a
+    # new event + a second alert
+    assert feed(engine, minute(20), 20.0)["action"] == "pending"
+    r = feed(engine, minute(21), 20.0)
     assert r["action"] == "activated" and r["event_id"] != ev1
     assert len(_alerts(conn)) == 2
     assert len(_events(conn)) == 2
@@ -329,11 +332,183 @@ def test_from_config_reads_thresholds_from_meta(tmp_path):
         assert engine.alert_threshold == 12.5
         assert engine.recovery_threshold == 6.25
         assert engine.persistence == int(cfg["detector"]["persistence_readings"])
+        assert engine.cooldown_minutes == float(cfg["detector"]["cooldown_minutes"]) == 10.0
+        assert engine.notify_resolution is False
         assert engine.dashboard_url == cfg["alerting"]["dashboard_url"]
         assert engine.channel == cfg["alerting"]["channel"]
         # processing uses thresholds read from meta: 12 (>= 12.5? no) stays idle
         r = engine.process(minute(0), 1.5, 0.3, 0.1, 12.4)
         assert r["action"] == "none"
+
+        # M18 config keys flow through from_config
+        cfg2 = copy.deepcopy(cfg)
+        cfg2["detector"]["cooldown_minutes"] = 0
+        cfg2["alerting"]["notify_resolution"] = True
+        cfg2["alerting"]["dashboard_url"] = "http://localhost:8502"
+        engine2 = EventEngine.from_config(conn, cfg2)
+        assert engine2.cooldown_minutes == 0.0
+        assert engine2.notify_resolution is True
+        assert engine2.dashboard_url == "http://localhost:8502"
+    finally:
+        conn.close()
+
+
+def test_cooldown_suppresses_new_events_then_rearms_after_window(tmp_path):
+    db = tmp_path / "cooldown.db"
+    init_db(db)
+    conn = connect(db)
+    try:
+        engine = EventEngine(conn, 10.0, 5.0, cooldown_minutes=10.0, make_chart=False,
+                             chart_dir=tmp_path / "charts")
+
+        def fire(n, score):
+            return engine.process(minute(n), 0.3 + score * 0.1, 0.3, 0.1, score)
+
+        assert fire(0, 20.0)["action"] == "pending"
+        assert fire(1, 25.0)["action"] == "activated"
+        r = fire(2, 1.0)
+        assert r["action"] == "resolved" and r["alert_id"] is None
+        assert table_counts(conn)["events"] == 1 and table_counts(conn)["alerts"] == 1
+
+        # within 10 min of resolved_ts (minute 2): suppressed, no PENDING row/alert created
+        for n in (3, 11):  # minute 11 is 9 minutes after resolved_ts
+            r = fire(n, 20.0)
+            assert r["action"] == "cooldown_suppressed"
+            assert r["state"] is None and r["event_id"] is None and r["alert_id"] is None
+            assert table_counts(conn)["events"] == 1 and table_counts(conn)["alerts"] == 1
+
+        # minute 12 = resolved_ts + 10 min: cooldown elapsed -> new event allowed
+        assert fire(12, 20.0)["action"] == "pending"
+        r = fire(13, 25.0)
+        assert r["action"] == "activated" and r["event_id"] == 2
+        assert table_counts(conn)["events"] == 2 and table_counts(conn)["alerts"] == 2
+    finally:
+        conn.close()
+
+
+def test_cooldown_persists_across_restart_and_zero_disables(tmp_path):
+    db = tmp_path / "restart.db"
+    init_db(db)
+    conn = connect(db)
+    e1 = EventEngine(conn, 10.0, 5.0, cooldown_minutes=10.0, make_chart=False, chart_dir=tmp_path / "c")
+    assert e1.process(minute(0), 2.3, 0.3, 0.1, 20.0)["action"] == "pending"
+    assert e1.process(minute(1), 2.8, 0.3, 0.1, 25.0)["action"] == "activated"
+    assert e1.process(minute(2), 0.4, 0.3, 0.1, 1.0)["action"] == "resolved"
+    conn.close()
+
+    conn2 = connect(db)
+    try:
+        e2 = EventEngine(conn2, 10.0, 5.0, cooldown_minutes=10.0, make_chart=False, chart_dir=tmp_path / "c")
+        # 3 min after resolved -> cooldown state came from the events table (survives restart)
+        r = e2.process(minute(5), 2.3, 0.3, 0.1, 20.0)
+        assert r["action"] == "cooldown_suppressed" and table_counts(conn2)["events"] == 1
+        assert e2.process(minute(12), 2.3, 0.3, 0.1, 20.0)["action"] == "pending"
+        r = e2.process(minute(13), 2.8, 0.3, 0.1, 25.0)
+        assert r["action"] == "activated" and r["event_id"] == 2
+        assert table_counts(conn2)["events"] == 2 and table_counts(conn2)["alerts"] == 2
+    finally:
+        conn2.close()
+
+    # cooldown 0 disables suppression entirely; negative values rejected
+    db0 = tmp_path / "zero.db"
+    init_db(db0)
+    c0 = connect(db0)
+    try:
+        z = EventEngine(c0, 10.0, 5.0, cooldown_minutes=0, make_chart=False, chart_dir=tmp_path / "c")
+        assert z.process(minute(0), 2.3, 0.3, 0.1, 20.0)["action"] == "pending"
+        assert z.process(minute(1), 2.8, 0.3, 0.1, 25.0)["action"] == "activated"
+        assert z.process(minute(2), 0.4, 0.3, 0.1, 1.0)["action"] == "resolved"
+        assert z.process(minute(3), 2.3, 0.3, 0.1, 20.0)["action"] == "pending"
+        with pytest.raises(ValueError):
+            EventEngine(c0, 10.0, 5.0, cooldown_minutes=-1)
+    finally:
+        c0.close()
+
+
+def test_resolution_notice_creates_one_second_alert_row(env):
+    conn, _engine, feed, _ = env
+    engine = _engine(notify_resolution=True, make_chart=False)
+
+    assert feed(engine, minute(0), 20.0)["action"] == "pending"
+    r1 = feed(engine, minute(1), 25.0)
+    assert r1["action"] == "activated" and r1["alert_id"] is not None
+    activation_id = r1["alert_id"]
+
+    r2 = feed(engine, minute(2), 1.0)
+    assert r2["action"] == "resolved"
+    assert r2["alert_id"] is not None and r2["alert_id"] != activation_id
+
+    alerts = _alerts(conn)
+    assert len(alerts) == 2
+    assert [a["kind"] for a in alerts] == ["activation", "resolution"]
+    res_row = [a for a in alerts if a["kind"] == "resolution"][0]
+    assert res_row["ok"] == 0 and res_row["error"] is None and res_row["event_id"] == 1
+
+    payload = json.loads(res_row["payload"])
+    assert payload["kind"] == "resolution" and payload["event_id"] == 1
+    assert payload["onset_ts"] == ts_to_str(minute(0))
+    assert payload["resolved_ts"] == ts_to_str(minute(2))
+    assert payload["duration_min"] == 3
+    assert payload["peak_kw"] == pytest.approx(2.8, abs=0.01)  # 0.3 + 25 * 0.1
+    assert payload["expected_kw"] == pytest.approx(0.3)
+    assert payload["multiplier"] == pytest.approx(2.8 / 0.3, abs=0.01)
+    assert payload["chart_path"] is None
+    text = payload["text"]
+    assert text.startswith("Surge ended")
+    assert "Time: Mon 03:00 UTC → Mon 03:02 UTC" in text
+    assert "Duration: 3 min" in text
+    assert "Peak: 2.80 kW vs 0.30 kW expected (9.3× the usual for this hour)" in text
+    assert "Event #1 | Dashboard: http://localhost:8501" in text
+
+    # one resolution notice per event (schema UNIQUE(event_id, kind))
+    with pytest.raises(sqlite3.IntegrityError):
+        with conn:
+            conn.execute(
+                "INSERT INTO alerts(event_id, kind, created_at, channel, ok, payload) "
+                "VALUES(1, 'resolution', 'x', 'telegram', 0, '{}')"
+            )
+
+
+def test_default_no_resolution_notice(tmp_path):
+    db = tmp_path / "no_notice.db"
+    init_db(db)
+    conn = connect(db)
+    try:
+        engine = EventEngine(conn, 10.0, 5.0, notify_resolution=False, make_chart=False,
+                             chart_dir=tmp_path / "c")
+        engine.process(minute(0), 2.3, 0.3, 0.1, 20.0)
+        r1 = engine.process(minute(1), 2.8, 0.3, 0.1, 25.0)
+        assert r1["action"] == "activated" and r1["alert_id"] is not None
+        r2 = engine.process(minute(2), 0.4, 0.3, 0.1, 1.0)
+        assert r2["action"] == "resolved" and r2["alert_id"] is None
+        assert table_counts(conn)["alerts"] == 1
+    finally:
+        conn.close()
+
+
+def test_dashboard_url_from_config_flows_into_activation_and_resolution_messages(tmp_path):
+    db = tmp_path / "urls.db"
+    init_db(db)
+    conn = connect(db)
+    try:
+        with conn:
+            set_meta(conn, "detector.alert_threshold", 10.0)
+            set_meta(conn, "detector.recovery_threshold", 5.0)
+        cfg = copy.deepcopy(load_config())
+        cfg["alerting"]["dashboard_url"] = "http://localhost:8502"
+        cfg["alerting"]["notify_resolution"] = True
+        cfg["detector"]["cooldown_minutes"] = 0
+        engine = EventEngine.from_config(conn, cfg)
+        engine.make_chart = False  # keep the test free of chart files / DB readings
+        assert engine.dashboard_url == "http://localhost:8502"
+        assert engine.process(minute(0), 2.3, 0.3, 0.1, 20.0)["action"] == "pending"
+        assert engine.process(minute(1), 2.8, 0.3, 0.1, 25.0)["action"] == "activated"
+        assert engine.process(minute(2), 0.4, 0.3, 0.1, 1.0)["action"] == "resolved"
+        alerts = _alerts(conn)
+        texts = {a["kind"]: json.loads(a["payload"])["text"] for a in alerts}
+        assert "Event #1 | Dashboard: http://localhost:8502" in texts["activation"]
+        assert "Event #1 | Dashboard: http://localhost:8502" in texts["resolution"]
+        assert "Event #1 | Dashboard: http://localhost:8501" not in texts["resolution"]
     finally:
         conn.close()
 

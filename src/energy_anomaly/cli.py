@@ -78,6 +78,26 @@ def _cmd_run_once(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_retry_alerts(args: argparse.Namespace) -> int:
+    import json
+
+    from energy_anomaly.alerts import retry_failed_alerts
+    from energy_anomaly.store import connect, init_db
+
+    cfg = load_config(args.config)
+    db = _db_path_from_args(args)
+    init_db(db)
+    conn = connect(db)
+    try:
+        res = retry_failed_alerts(
+            conn, cfg, alert_ids=args.alert_id, dry_run=(False if args.live else None)
+        )
+    finally:
+        conn.close()
+    print(json.dumps(res, indent=2, default=str))
+    return 0 if int(res.get("failed", 0)) == 0 else 1
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="energy-anomaly",
@@ -113,6 +133,15 @@ def build_parser() -> argparse.ArgumentParser:
     delivery.add_argument("--live", dest="dry_run", action="store_false",
                           help="Send real Telegram alerts (overrides config).")
     p_run.set_defaults(func=_cmd_run_once)
+
+    p_retry = sub.add_parser(
+        "retry-alerts",
+        help="Retry alerts that previously failed delivery (dry-run rows are skipped; honours alerting.dry_run).",
+    )
+    p_retry.add_argument("--db", help="Override data.db_path from config.")
+    p_retry.add_argument("--alert-id", type=int, nargs="+", default=None, help="Only retry these alert ids.")
+    p_retry.add_argument("--live", action="store_true", help="Override alerting.dry_run for this retry run.")
+    p_retry.set_defaults(func=_cmd_retry_alerts)
 
     return parser
 

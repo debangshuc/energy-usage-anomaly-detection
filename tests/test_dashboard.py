@@ -349,6 +349,24 @@ def test_streamlit_app_renders_with_refresh_button(tmp_path, monkeypatch):
         assert not at.exception
 
 
+def test_resolution_alert_row_does_not_duplicate_dashboard_event(tmp_path):
+    db = _build_demo_db(tmp_path / "demo.db", status="RESOLVED", with_gap=False)
+    conn = connect(db)
+    with conn:
+        conn.execute(
+            "INSERT INTO alerts(event_id, kind, created_at, channel, ok, error, payload) "
+            "VALUES(1, 'resolution', 'x', 'telegram', 0, NULL, ?)",
+            (json.dumps({"kind": "resolution", "text": "Surge ended\nDuration: 4 min"}),),
+        )
+    conn.close()
+    data = dashboard.load_dashboard_data(db, _cfg(tmp_path))
+    assert len(data["events"]) == 1
+    assert len(data["events_table"]) == 1
+    # the event card reflects the activation alert, not the resolution notice
+    assert data["events"][0]["alert_status"] == "Sent"
+    assert data["events"][0]["alert_text"].startswith("Unusual electricity surge detected")
+
+
 # ---------------------------------------------------- event detail & filters
 
 
