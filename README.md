@@ -4,9 +4,12 @@ Detect abrupt upward surges in a single building's 1-minute electricity readings
 explainable Telegram alert per confirmed surge to the building manager, and evaluate the
 detector with real REFIT appliance episodes replayed as labelled anomalies.
 
-Status: milestones M0–M14 complete; final report pack in `reports/` (index:
-`reports/README.md`). Live progress and verification gates are tracked in
-**[`state.md`](state.md)** — read it first if you are working on the repo.
+Status: **v1 complete** — milestones M0–M15 done, frozen as `v1.0-frozen`; final report pack
+in `reports/` (index: `reports/README.md`). **Phase 2 improvements (M16–M27)** are planned in
+**[`state.md`](state.md)** (dashboard UX, alert robustness, uncertainty/trade-off reports,
+CI/licence/reproducibility, then v2 detection experiments under a fresh protocol). Live
+progress and verification gates are tracked in `state.md` — read it first if you are
+working on the repo.
 
 ## Final frozen-model results (M13)
 

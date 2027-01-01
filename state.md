@@ -5,9 +5,10 @@
 > This file is the single source of truth for **how much is done and what is left**.
 
 - **Last updated:** 2027-01-01
-- **Current milestone:** — (complete)
-- **Overall progress:** 16 / 16 milestones done (M0–M15 done)
-- **Next action:** **Project complete** — no remaining milestones. Optional future polish (e.g., UI refresh) only if the user asks. Do not retune or re-run the frozen holdout evaluation (single-run guard + tag `v1.0-frozen`).
+- **Current milestone:** Phase 2 planned — next **M16** (Dashboard insights & chart polish)
+- **Overall progress:** **Phase 1: 16 / 16 done** (M0–M15, tag `v1.0-frozen`) · **Phase 2: 0 / 12 done** (M16–M27 `todo`)
+- **Next action:** start **M16** — dashboard score panel + band clamp + stale/refresh polish + tests/screenshots. Phase 2 priority order: **M16–M18** (visible UX + alert robustness) → **M19–M21** (evaluation credibility + tuning speed) → **M22–M24** (CI, licence, reproducibility, report summary) → **M25–M27** (v2 detection experiments under a fresh protocol, conditional freeze).
+- **v1 freeze rule (do not break):** M13 outputs are frozen evidence — never edit/regenerate/retune `reports/final_results.*`, `reports/freeze_manifest.json`, `reports/real_flag_review.{csv,md,json}`, `reports/final_summary.png`, `reports/results.*` (unless proven byte/numerically identical by a parity test), `reports/injections/{tune,holdout}_manifest.json`, commit `d17faba` / tag `v1.0-frozen`, or the `evaluation.holdout_evaluated` state. Phase 2 detection work happens only in M25–M27 with separate v2 paths/version.
 - **M13 final headline (frozen hist-gbm-v1, thresholds 13.0/6.5):** House 1 holdout 17/60 (28.3%) recall, 150 FA (0.941/day), median delay 1.0 min; unseen House 2 9/60 (15.0%) at 0.791 FA/day; unseen House 5 16/60 (26.7%) at 0.931 FA/day; 20 real flags reviewed: all plausible high-power consumption (5 monitored appliance, 5 shower-like ~10 kW, 10 unmonitored 2–4 kW), zero artefacts.
 
 ---
@@ -33,6 +34,12 @@
 7. **Stay in scope.** Out-of-scope items are listed in `docs/spec.md`; do not add them.
 8. **UI stays minimal** — light neutral theme, no neon, no gradients, no glows. See §9 of the spec.
 9. If a gate reveals a spec conflict, fix the spec first (and log the decision), then the code.
+10. **Phase 2 immutability (D43):** v1 frozen outputs listed in the header are read-only
+    evidence. M16–M24 may add new reports/code and change alerting/dashboard behaviour, but
+    must not alter v1 headline numbers or frozen files; M25–M27 (v2) use separate
+    `reports/v2/…` paths, a new model version and a new freeze tag. Any new analysis that
+    would need the v1 holdout must not re-score/re-tune it — use saved v1 outputs or the v2
+    protocol instead.
 
 ---
 
@@ -69,9 +76,24 @@ Each milestone is one sprint (~150–200 agent requests). Dependencies are hard 
 | M13 | Threshold freeze, final holdout & unseen homes | M12 | `done` |
 | M14 | Test suite, README, reproducibility & report pack | M13 | `done` |
 | M15 | Demo rehearsal & final acceptance | M14 | `done` |
+| **M16** | **Phase 2 — Dashboard insights & chart polish** | M15 | `todo` |
+| **M17** | **Phase 2 — Dashboard event detail & filters** | M16 | `todo` |
+| **M18** | **Phase 2 — Alert robustness: cooldown, retry, resolution notice** | M16 (parallel-safe with M17) | `todo` |
+| **M19** | **Phase 2 — Uncertainty statistics for reports (v1 supplementary)** | M15 | `todo` |
+| **M20** | **Phase 2 — Operating curve & explained-vs-unexplained flag analysis** | M19 | `todo` |
+| **M21** | **Phase 2 — Evaluation tooling speedup & parity** | M19 | `todo` |
+| **M22** | **Phase 2 — CI, licence & repo metadata** | M15 | `todo` |
+| **M23** | **Phase 2 — One-command reproduce & model fingerprint** | M15 | `todo` |
+| **M24** | **Phase 2 — Final one-page report & docs polish** | M19, M20, M21, M22, M23 | `todo` |
+| **M25** | **Phase 2 — v2 validation protocol & manifests (v1 holdout untouched)** | M24 | `todo` |
+| **M26** | **Phase 2 — v2 detection experiments** | M25 | `todo` |
+| **M27** | **Phase 2 — v2 verdict, conditional freeze & report** | M26 | `todo` |
 
 Parallel note: after M3, a second agent can run M10 → M11 → M12 alongside M6 → M9,
 provided both branches merge back before M13. Keep file ownership disjoint.
+**Phase 2 parallel opportunities:** M17 and M18 can run side by side after M16; M19, M21,
+M22 and M23 are independent of each other (M20 needs M19; M24 needs them all). M25–M27
+are sequential and must not start before M24 closes the v1.1 polish/report pack.
 
 ---
 
@@ -516,6 +538,211 @@ provided both branches merge back before M13. Keep file ownership disjoint.
 
 ---
 
+## Phase 2 milestones (M16–M27, post-v1 improvements)
+
+> **v1 is frozen** (tag `v1.0-frozen`, commit `d17faba`). Phase 2 must leave every frozen
+> v1 file/headline unchanged. Alerts/dashboard/pipeline polish (M16–M18) changes future
+> behaviour only; detection experiments (M25–M27) use a fresh v2 protocol and separate
+> `reports/v2/` outputs. Keep UI minimal/light (no neon, gradients, glows).
+
+### M16 — Dashboard insights & chart polish
+**Goal:** make the frozen detector's reasoning visible and fix the visual rough edges.
+- Deliverables: updated `src/energy_anomaly/dashboard.py`, tests, refreshed screenshots.
+- Gates:
+  - [ ] **Score panel** under the usage chart: residual score line, alert threshold (13.0)
+        and recovery (6.5) lines, confirmation markers, shared x-axis; empty/short windows
+        handled
+  - [ ] **Band clamp:** expected ± spread band clipped at ≥ 0 kW for display (no negative
+        power band like the post-surge view in `demo_live_dashboard.png`)
+  - [ ] **Header/freshness polish:** "data may be stale" caption when last scored minute is
+        older than `dashboard.stale_after_minutes` (new config, default 60) or DB stale;
+        manual Refresh button beside the 30 s auto-refresh; UTC labels consistent
+  - [ ] Layout/accessibility check: single column wide, same 8-colour light palette, good
+        contrast, readable at 1280 px, no neon/gradients/custom CSS beyond `.streamlit` theme
+  - [ ] Tests updated/added (score traces + threshold lines, band ≥ 0, stale warning,
+        empty/short data); full `pytest` green
+  - [ ] Screenshots refreshed for active + resolved demo states in `reports/`; visual check
+
+### M17 — Dashboard event detail & filters
+**Goal:** a manager can inspect one alert end-to-end from the dashboard.
+- Deliverables: updated `dashboard.py`, tests, screenshot.
+- Gates:
+  - [ ] Event selector + detail card: event id/state/onset/resolved/duration, actual vs
+        expected kW, × usual, score, alert delivery status/error, full alert message text,
+        chart snapshot image if the artifact exists (graceful note if missing)
+  - [ ] Events table filters: state (All / ACTIVE / PENDING / RESOLVED) and last-N-days or
+        date range; stable defaults; plain empty states
+  - [ ] Read-only preserved (`mode=ro`, no send/retry/tune controls; retry is a CLI action
+        only, hint text allowed)
+  - [ ] Tests for new query/filter/detail functions + AppTest/browser render check;
+        `pytest` green; README dashboard section updated; screenshot refreshed
+
+### M18 — Alert robustness: cooldown, retries, resolution notice
+**Goal:** no alert storms from oscillating loads, recover failed deliveries, close the loop.
+- Deliverables: `detector.py` cooldown, `alerts.py`/CLI retry + optional resolution notice,
+  schema migration if needed, config keys, tests, docs/README.
+- Gates:
+  - [ ] `detector.cooldown_minutes` (default 10; 0 disables) enforced after a RESOLVED event
+        before a new ACTIVE event may fire; persisted/restart-safe; tested with an
+        oscillating-score synthetic series; PENDING/event guards unaffected
+  - [ ] Optional `alerting.notify_resolution` (default false): one short "surge ended" message
+        on resolution; schema migration (e.g. alerts.kind + UNIQUE(event_id, kind)) or
+        clearly documented alternative; idempotent; one alert per kind; tested
+  - [ ] `energy-anomaly retry-alerts` (and/or script) retries alerts with `ok=0` and a real
+        error (never `dry_run`), logs outcomes, dedup-safe; mocked-session tests; respects
+        `dry_run`
+  - [ ] Dashboard URL/port consistency documented and tested (alert link uses config
+        `alerting.dashboard_url`; note for `--server.port` changes in runbook/README)
+  - [ ] All lifecycle/pipeline/alert tests green; docs/spec + README + demo runbook updated;
+        v1 frozen reports/artifacts untouched
+- Note: cooldown/notification changes are policy-only; existing v1 reports stay historical.
+
+### M19 — Uncertainty statistics for reports (v1 supplementary)
+**Goal:** quantify noise around the headline numbers without touching frozen v1 reports.
+- Deliverables: bootstrap utilities, `reports/v1_uncertainty.{json,md}`, tests.
+- Gates:
+  - [ ] Bootstrap CI utilities (fixed seed): recall CI by resampling events, FA/day CI by
+        day-block/Poisson bootstrap, median-delay CI; unit-tested on hand-crafted arrays
+  - [ ] `reports/v1_uncertainty.md/json` computed from saved frozen v1 counts/results only —
+        NO re-scoring or re-tuning of the v1 holdout — gives 95 % CIs for recall, FA/day and
+        delay for House 1 holdout, unseen House 2 and unseen House 5, plus explicit
+        "±1–2 events is within noise" note
+  - [ ] Guard test: v1 frozen files (`final_results.*`, `freeze_manifest.json`,
+        `real_flag_review.*`, `results.*`, `final_summary.png`) byte-unchanged after M19
+  - [ ] README / future summary reference the supplementary file; `pytest` green
+
+### M20 — Operating curve & explained-vs-unexplained flag analysis
+**Goal:** show the manager's recall/FA trade-off and split "false alarms" into explained
+appliance use vs genuinely unexplained consumption.
+- Deliverables: `reports/operating_curve.{png,md}`,
+  `reports/fa_breakdown.{json,md,csv}`, classifier in evaluation/analysis code, tests.
+- Gates:
+  - [ ] Operating-curve figure from the saved tune-slice threshold curves in
+        `reports/results.json` (recall vs FA/day for gradient_boosting + both baselines,
+        frozen point marked; no holdout re-scoring); markdown notes include the key readings
+  - [ ] IAM-explained classifier using House 1 appliance channels (washer dryer, washing
+        machine, dishwasher, electric heater + always-on fridges): a clean flag is
+        "explained" when a monitored high-power channel within ±2 min accounts for a
+        meaningful share of the actual load/residual; thresholds configurable and unit-tested
+        on synthetic cases
+  - [ ] Applied to the existing 20-flag review context (no holdout re-run) AND to clean
+        tune-slice flags (allowed slice) to report explained/unexplained counts; clearly
+        label the 20-flag subset vs tune-slice population
+  - [ ] Frozen v1 files untouched (guard test); README / future summary mention; `pytest` green
+
+### M21 — Evaluation tooling speedup & parity
+**Goal:** make tune evaluation fast enough for painless iteration without changing results.
+- Deliverables: vectorised detector/evaluation hot paths, benchmark note, parity tests.
+- Gates:
+  - [ ] Benchmark before/after recorded (baseline: `scripts/evaluate.py` ~2–3 min for 3
+        detectors on tune slice); target < 30 s total on this machine
+  - [ ] Parity: new implementation reproduces the saved `reports/results.json` thresholds,
+        detected counts, FA counts, delays and threshold curves exactly (tolerance ≤1e-9 or
+        exact) on the tune slice; run into a temp output dir so tracked v1 reports stay
+        byte-identical
+  - [ ] All existing tests (including hand-crafted `evaluate_triggers` cases) still pass;
+        new performance/parity test added
+  - [ ] No change to `pipeline.py` detection semantics; note speedup in state/README dev notes
+
+### M22 — CI, licence & repo metadata
+**Goal:** professional repo signals and automated test safety net.
+- Deliverables: `.github/workflows/ci.yml`, `LICENSE`, README badge/licence section.
+- Gates:
+  - [ ] CI workflow: Python matrix (3.11 + 3.15, or nearest available), install pinned
+        `requirements.txt` + `pip install -e . --no-deps`, run `pytest`; offline (tracked
+        data only), no secrets, never invokes `freeze_model`/`evaluate_final`/live Telegram
+  - [ ] Workflow YAML validated locally (parse) and the same commands verified green locally
+        (clean venv evidence)
+  - [ ] `LICENSE` committed (MIT recommended — confirm choice with user first) and README
+        distinguishes code licence from REFIT data CC BY 4.0
+  - [ ] README badges (CI, Python) + repo metadata; `pytest` green; commit pushed
+
+### M23 — One-command reproduce & model fingerprint
+**Goal:** make "clone → reproduce" one safe command and make model identity environment-robust.
+- Deliverables: `scripts/reproduce_all.py`, canonical fingerprint support, README section,
+  tests.
+- Gates:
+  - [ ] `scripts/reproduce_all.py` runs fit_profile → inject → train_gbm → evaluate →
+        freeze_model in order; never calls `evaluate_final`; refuses to overwrite an existing
+        freeze manifest/v1 state unless an explicit `--workdir`/temp path is used; smoke
+        tested with a temp config/workdir
+  - [ ] Canonical fingerprint = hash of model predictions on a fixed tracked probe window,
+        stored in training meta; unit tests prove identical across two trainings/runs and
+        independent of pickle bytes; documented for future v2 freeze (v1 manifest stays
+        byte-unchanged, fingerprint not retro-fitted)
+  - [ ] README reproducibility section updated (fresh clone steps, runtimes, expected
+        stopping point before final eval, warnings about v1 guard); `pytest` green
+  - [ ] v1 frozen files untouched (guard test)
+
+### M24 — Final one-page report & docs polish
+**Goal:** single one-page summary tying v1 results, uncertainty, trade-off and limits together.
+- Deliverables: `reports/summary.md`, updated `reports/README.md`, README links, runbook
+  updates for M16–M18 changes.
+- Gates:
+  - [ ] `reports/summary.md`: problem, method, frozen results table + CIs (M19), operating
+        curve (M20), explained-vs-unexplained FA breakdown, limitations/data card, figure
+        references, reproduction commands; consistent with frozen v1 numbers
+  - [ ] `reports/README.md` index includes M16–M24 artifacts; README links summary + updated
+        dashboard/demo notes; docs/demo-runbook updated for cooldown/retry/UI changes
+  - [ ] Link/exists check script or test confirms every path referenced in summary/README
+        index exists; frozen v1 file hash guard test passes
+  - [ ] Optional only if user confirms: docs published to a separate branch/wiki (default:
+        remain local-only per D36); `pytest` green; commit pushed
+
+### M25 — v2 validation protocol & manifests (v1 holdout untouched)
+**Goal:** a defensible, pre-registered way to test detection improvements without reusing
+the spent v1 holdout.
+- Deliverables: `docs/spec-v2.md` (local), decisions entry, v2 config (`config_v2.yaml` or
+  `v2:` block), v2 injection manifests under `reports/v2/`, baseline reference results.
+- Gates:
+  - [ ] Pre-registered protocol documented: validation windows/homes (e.g. rolling-origin
+        blocks inside fit+tune plus leave-one-home-out across Houses 1/2/5; v1 holdout period
+        excluded from v2 tuning) + explicit success criteria for adopting v2
+        (recommended: ≥ +5 events recall at same ≤1 FA/day budget on ≥2 windows/homes with
+        no FA/day regression and no loss on unseen homes)
+  - [ ] Fresh v2 injections (new seed, default 2027; ≥60 events per evaluation window)
+        generated via `injection.py` with v2 config/paths; guards verify v1 manifests,
+        frozen reports and tag unchanged (hash guard test)
+  - [ ] v1 frozen model re-scored as reference under the v2 protocol → baseline table
+        `reports/v2/protocol_baseline.{json,md}` (this does not alter v1 holdout results;
+        it only reads data allowed by the v2 protocol)
+  - [ ] v2 artifact/output paths clearly separate (`reports/v2/…`, `artifacts/v2/…`,
+        model version `hist-gbm-v2` etc.); `pytest` green
+
+### M26 — v2 detection experiments
+**Goal:** test the concrete hypotheses for lifting recall at the same alert budget.
+- Deliverables: experiment scripts/notes under `reports/v2/experiments.{json,md}`, reusable
+  code in `model.py` / `detector.py` / new `v2` modules as appropriate, tests.
+- Gates:
+  - [ ] Exp 1 — score/persistence variants (e.g. score smoothing / max-over-last-K confirmation,
+        spread variants) evaluated on the v2 protocol with all metrics logged
+  - [ ] Exp 2 — expected-usage upgrades: extra features (lag_1440, time-of-day profile,
+        longer rolling windows), alternative learners (LightGBM/XGBoost/quantile HGB),
+        GBM+rolling-zscore blend/confirmation stage; fixed seeds and reproducible commands
+  - [ ] Exp 3 (optional if time) — supervised confirmation/triage model trained on
+        synthetic/tune events with cross-window validation
+  - [ ] Results table (recall, FA/day, delay per window/home + tier breakdown) and error
+        analysis in `reports/v2/`; overfitting/seed-variance check across ≥2 seeds
+  - [ ] v1 frozen files untouched (guard test); no v1 holdout tuning; `pytest` green
+
+### M27 — v2 verdict, conditional freeze & report
+**Goal:** decide v2 vs v1 honestly; only promote a clear winner under the pre-registered rule.
+- Deliverables: verdict write-up, conditional v2 freeze manifest/tag + single final v2
+  evaluation under `reports/v2/`, updated README/state, or negative-result report.
+- Gates:
+  - [ ] Best v2 candidate compared against v1 baseline on the v2 protocol using the M25
+        success criteria; decision recorded (adopt v2 / keep v1) before any new final holdout
+        scoring
+  - [ ] If adopt: train final v2 model + thresholds, freeze in `reports/v2/freeze_manifest_v2
+        .json`, annotated tag `v2.0-frozen`; single final v2 evaluation; reports under
+        `reports/v2/`; v1 manifest/tag/reports untouched
+  - [ ] If not adopt: negative-result write-up with numbers and reasons; v1 remains main;
+        no freeze/tag changes
+  - [ ] README + report summary + state updated with the outcome; `pytest` green; commit &
+        push (and tag if adopted)
+
+---
+
 ## Open blockers & external prerequisites
 
 | # | Item | Needed for | Status |
@@ -524,8 +751,12 @@ provided both branches merge back before M13. Keep file ownership disjoint.
 | B2 | Telegram bot token + chat ID (BotFather) | M7 live test | **resolved 2026-12-31** — user filled `.env` (gitignored); live test sent, message_id 3, `sendPhoto`, DB `ok=1` |
 | B3 | Python 3.11+ environment with venv | M0 | **resolved 2026-12-31** — Python 3.15.3, `.venv/` created, all deps installed |
 | B4 | Confirmation that primary home has ≥ 12 months usable aggregate coverage | M1 | **resolved 2026-12-31** — House 1: 804,702 valid minutes (~559 days, 87.46 % coverage); fit slice 368.7 valid days |
+| P1 | Code licence choice for `LICENSE` (M22) | M22 | open — recommend **MIT**; ask user before committing |
+| P2 | Optional docs publishing (separate branch/wiki) | M24 | open — default keep `docs/` local-only (D36); only if user asks |
+| P3 | v2 adoption success criterion sign-off (M25) | M25 | open — proposed: ≥ +5 events recall at same ≤1 FA/day budget on ≥2 windows/homes, no FA/day or unseen-home regression |
 
 Resolve blockers here as they clear, with date + how. Never ask for Telegram credentials before M7.
+Phase 2 defaults if user does not answer P1/P2: MIT licence, docs stay local.
 
 ---
 
@@ -552,6 +783,7 @@ Resolve blockers here as they clear, with date + how. Never ask for Telegram cre
 | 2027-01-01 | M13 (final) | Single frozen evaluation run (verified freeze, guard held): House 1 holdout 17/60 (28.3%) @0.941 FA/day, delay 1.0 min; unseen House 2 9/60 (15.0%) @0.791/day; unseen House 5 16/60 (26.7%) @0.931/day; 20/152 clean holdout flags hand-reviewed (5 monitored appliance, 5 shower-like ~10 kW, 10 unmonitored 2–4 kW, 0 artefacts); final results, unseen manifests & review files written; no retuning after freeze | `reports/final_results.{json,csv,md}`, `reports/final_summary.png`, `reports/real_flag_review.{csv,md,json}`, `reports/injections/unseen_house{2,5}_manifest.json`; meta `evaluation.holdout_evaluated=True` (09:51:50Z) |
 | 2027-01-01 | M14 | Rewrote README as self-contained guide (results, quick start, reproduce sequence, replay demo, dashboard, repo layout, data & limitations, attribution); created `reports/README.md` index; fixed `requirements.txt` (removed self-referential git editable line caught by clean-venv install); changed default replay window to 2015-02-12 11:27–11:36 (D41) and reran replay demo (10.31 kW vs 0.25 kW, alert 11:31, dry-run); refreshed dashboard screenshot; added `docs/spec.md` §11a deviations + D41/D42; clean temp venv pytest 129 passed; tracked-file/token hygiene scan clean | Clean venv `pytest`: 129 passed; `reports/replay_demo.log`, `reports/replay_demo_last.json`, `reports/dashboard.png` refreshed; requirements.txt fixed |
 | 2027-01-01 | M15 | Final timed live demo rehearsal (76.4 s, exit 0): `replay_demo.py --fresh --live --speed 30` → pending 11:30, **live Telegram alert 11:31 (message_id=4, sendPhoto, ok=1; 10.31 kW vs 0.25 kW, 41.3×)**, active 11:32, resolved 11:33; dashboard on live replay DB captured (Event #1 RESOLVED, Alert Sent → `reports/demo_live_dashboard.png`); offline dry-run fallback tested (27.1 s, exit 0, no network) with all fallback assets verified; wrote local `docs/demo-runbook.md`; README/reports index updated; all gates verified ticked; state closed at 16/16 | `reports/replay_demo.log`, `reports/replay_demo_last.json` (delivery_mode live, alert ok=1), `reports/demo_live_dashboard.png`, `reports/dashboard.png`, `reports/final_results.md`; 93 checked gates, 0 unticked |
+| 2027-01-01 | Phase 2 | User approved all improvement tracks; added Phase 2 milestones **M16–M27** (0/12 todo) with priority order: UX/alert robustness (M16–M18) → evaluation credibility & speed (M19–M21) → CI/licence/reproducibility/report (M22–M24) → v2 detection under fresh protocol (M25–M27); added immutability rule for v1.0-frozen outputs (D43) and open questions P1–P3 | `state.md` (Phase 2 section + table + blockers), `docs/decisions.md` D43; no code/data changed yet |
 
 ---
 
