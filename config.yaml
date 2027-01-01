@@ -133,6 +133,15 @@ freeze:
   real_flag_count: 20
   unseen_manifest_dir: "reports/injections"
 
+uncertainty:
+  # M19: bootstrap CIs computed from saved frozen v1 results only (no holdout re-scoring).
+  source_results: "reports/final_results.json"
+  output_json: "reports/v1_uncertainty.json"
+  output_md: "reports/v1_uncertainty.md"
+  n_boot: 10000
+  seed: 2027
+  level: 0.95
+
 injection:
   # Real appliance-profile replay at contextually unusual times (M10, docs/spec.md §7).
   manifest_dir: "reports/injections"

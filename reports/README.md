@@ -13,6 +13,8 @@ correspond to the frozen run recorded in `state.md` (tag `v1.0-frozen`, artifact
 | `final_summary.png` | Recall and false-alarms/day bar panels for House 1 holdout, House 2, House 5 |
 | `real_flag_review.csv` | Raw context for 20 sampled clean-series holdout flags (actual/expected/score, nearby monitored appliances, overlap/gap flags) |
 | `real_flag_review.md` / `.json` | Hand-review table, categories (5 monitored appliance, 5 shower-like ~10 kW, 10 unmonitored 2–4 kW loads, 0 artefacts), summary |
+| `v1_uncertainty.json` / `.md` | M19 supplementary bootstrap 95 % CIs (recall / FA per day / median delay) computed from saved frozen results only (no holdout re-scoring), ±1–2-event noise note |
+| `v1_frozen_hashes.json` | M19 SHA-256 manifest of the frozen v1 files (tag `v1.0-frozen`, commit `d17faba`), checked by `tests/test_frozen_guard.py` |
 | `injections/unseen_house2_manifest.json`, `injections/unseen_house5_manifest.json` | Deterministic post-freeze injections used on the unseen homes |
 
 ## Tune-slice model comparison (M11–M12)

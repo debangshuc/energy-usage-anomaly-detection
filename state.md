@@ -5,9 +5,9 @@
 > This file is the single source of truth for **how much is done and what is left**.
 
 - **Last updated:** 2027-01-01
-- **Current milestone:** **M19** — Uncertainty statistics for reports (v1 supplementary)
-- **Overall progress:** **Phase 1: 16 / 16 done** (M0–M15, tag `v1.0-frozen`) · **Phase 2: 3 / 12 done** (M16–M18 done; M19 next)
-- **Next action:** start **M19** — bootstrap CI utilities (fixed seed, unit-tested), `reports/v1_uncertainty.{json,md}` computed from saved frozen v1 counts only (NO holdout re-scoring/re-tuning), explicit "±1–2 events is noise" note, guard test that v1 frozen files stay byte-unchanged. Phase 2 order: M16–M18 → M19–M21 → M22–M24 → M25–M27. Confirmed by user: **P1 MIT licence**, **P2 docs stay local**, **P3 v2 success criteria accepted**.
+- **Current milestone:** **M20** — Operating curve & explained-vs-unexplained flag analysis
+- **Overall progress:** **Phase 1: 16 / 16 done** (M0–M15, tag `v1.0-frozen`) · **Phase 2: 4 / 12 done** (M16–M19 done; M20 next)
+- **Next action:** start **M20** — `reports/operating_curve.{png,md}` from saved tune-slice threshold curves (no holdout re-scoring; frozen point marked), IAM-explained classifier (House 1 appliance channels, ±2 min, configurable share, synthetic tests) applied to the 20 reviewed flags + clean tune-slice flags, `reports/fa_breakdown.{json,md,csv}`, frozen-hash guard stays green, README/summary link. Phase 2 order: M16–M18 → M19–M21 → M22–M24 → M25–M27. Confirmed by user: **P1 MIT licence**, **P2 docs stay local**, **P3 v2 success criteria accepted**.
 - **v1 freeze rule (do not break):** M13 outputs are frozen evidence — never edit/regenerate/retune `reports/final_results.*`, `reports/freeze_manifest.json`, `reports/real_flag_review.{csv,md,json}`, `reports/final_summary.png`, `reports/results.*` (unless proven byte/numerically identical by a parity test), `reports/injections/{tune,holdout}_manifest.json`, commit `d17faba` / tag `v1.0-frozen`, or the `evaluation.holdout_evaluated` state. Phase 2 detection work happens only in M25–M27 with separate v2 paths/version.
 - **M13 final headline (frozen hist-gbm-v1, thresholds 13.0/6.5):** House 1 holdout 17/60 (28.3%) recall, 150 FA (0.941/day), median delay 1.0 min; unseen House 2 9/60 (15.0%) at 0.791 FA/day; unseen House 5 16/60 (26.7%) at 0.931 FA/day; 20 real flags reviewed: all plausible high-power consumption (5 monitored appliance, 5 shower-like ~10 kW, 10 unmonitored 2–4 kW), zero artefacts.
 
@@ -79,7 +79,7 @@ Each milestone is one sprint (~150–200 agent requests). Dependencies are hard 
 | **M16** | **Phase 2 — Dashboard insights & chart polish** | M15 | `done` |
 | **M17** | **Phase 2 — Dashboard event detail & filters** | M16 | `done` |
 | **M18** | **Phase 2 — Alert robustness: cooldown, retry, resolution notice** | M16 (parallel-safe with M17) | `done` |
-| **M19** | **Phase 2 — Uncertainty statistics for reports (v1 supplementary)** | M15 | `todo` |
+| **M19** | **Phase 2 — Uncertainty statistics for reports (v1 supplementary)** | M15 | `done` |
 | **M20** | **Phase 2 — Operating curve & explained-vs-unexplained flag analysis** | M19 | `todo` |
 | **M21** | **Phase 2 — Evaluation tooling speedup & parity** | M19 | `todo` |
 | **M22** | **Phase 2 — CI, licence & repo metadata** | M15 | `todo` |
@@ -650,17 +650,32 @@ are sequential and must not start before M24 closes the v1.1 polish/report pack.
 
 ### M19 — Uncertainty statistics for reports (v1 supplementary)
 **Goal:** quantify noise around the headline numbers without touching frozen v1 reports.
-- Deliverables: bootstrap utilities, `reports/v1_uncertainty.{json,md}`, tests.
+- Deliverables: `src/energy_anomaly/uncertainty.py`, `src/energy_anomaly/frozen_guard.py`,
+  `scripts/uncertainty_report.py`, `scripts/frozen_guard.py`, `uncertainty:` config block,
+  `tests/test_uncertainty.py`, `tests/test_frozen_guard.py`,
+  `reports/v1_uncertainty.json`, `reports/v1_uncertainty.md`,
+  `reports/v1_frozen_hashes.json`.
 - Gates:
-  - [ ] Bootstrap CI utilities (fixed seed): recall CI by resampling events, FA/day CI by
-        day-block/Poisson bootstrap, median-delay CI; unit-tested on hand-crafted arrays
-  - [ ] `reports/v1_uncertainty.md/json` computed from saved frozen v1 counts/results only —
-        NO re-scoring or re-tuning of the v1 holdout — gives 95 % CIs for recall, FA/day and
-        delay for House 1 holdout, unseen House 2 and unseen House 5, plus explicit
-        "±1–2 events is within noise" note
-  - [ ] Guard test: v1 frozen files (`final_results.*`, `freeze_manifest.json`,
-        `real_flag_review.*`, `results.*`, `final_summary.png`) byte-unchanged after M19
-  - [ ] README / future summary reference the supplementary file; `pytest` green
+  - [x] Bootstrap CI utilities (fixed seed, 95 %, validated level/n_boot):
+        `bootstrap_recall_ci` (binomial over events), `bootstrap_rate_ci` (Poisson bootstrap
+        from saved total FA / calendar days), `bootstrap_median_ci` (nonparametric median
+        bootstrap; empty → None, constant → point interval); unit-tested on hand-crafted
+        arrays incl. edge counts 0/n and invalid inputs
+  - [x] `reports/v1_uncertainty.{json,md}` computed ONLY from saved `reports/final_results.json`
+        (`holdout_rescored: false`, `retuned: false`, 10,000 resamples, seed 2027, 95 % CIs):
+        House 1 holdout recall **28.3 % [18.3, 40.0]**, FA/day **0.940 [0.796, 1.097]**,
+        median delay 1.0 [1.0, 1.0]; unseen House 2 **15.0 % [6.7, 25.0]** / **0.791
+        [0.636, 0.954]**; unseen House 5 **26.7 % [15.0, 38.3]** / **0.931 [0.783, 1.085]**;
+        explicit noise note "±1–2 events is within sampling noise"; notes explain Poisson
+        FA bootstrap (per-day counts not stored; holdout not re-scored) and degenerate delay CI
+  - [x] Guard: `reports/v1_frozen_hashes.json` pins SHA-256 of **20** frozen v1 files (tag
+        `v1.0-frozen`, commit `d17faba`, incl. final_results.*, freeze_manifest.json,
+        real_flag_review.*, results.*, final_summary.png, tune/holdout manifests, model/FI/
+        injection summary files); `tests/test_frozen_guard.py` verifies ok (20 checked) and
+        tests tamper/missing/manifest-absence detection; frozen files byte-unchanged
+  - [x] README results section + `reports/README.md` reference `v1_uncertainty.md` and
+        `v1_frozen_hashes.json`; docs/spec §7 + D46 updated; full **`pytest`: 159 passed**
+        (9 new tests: 6 uncertainty + 3 frozen guard)
 
 ### M20 — Operating curve & explained-vs-unexplained flag analysis
 **Goal:** show the manager's recall/FA trade-off and split "false alarms" into explained
@@ -837,6 +852,7 @@ Resolve blockers here as they clear, with date + how. Never ask for Telegram cre
 | 2027-01-01 | Phase 2 / M16 | Confirmed P1 MIT, P2 docs local, P3 criteria (D44). Dashboard polish: score panel (residual score + alert 13.0/recovery 6.5 lines + confirmation diamonds), expected band clipped ≥0, `dashboard.stale_after_minutes=60` stale detection + "Data may be stale" message, Refresh button, caption wording; 4 new tests incl. Streamlit AppTest; refreshed active & resolved screenshots; v1 frozen files untouched | `pytest`: 133 passed; `reports/dashboard.png`, `reports/demo_live_dashboard.png` refreshed; `src/energy_anomaly/dashboard.py`, `config.yaml` |
 | 2027-01-01 | Phase 2 / M17 | Dashboard event detail & filters: enriched events with alert payload fields; `filter_events` (state + window/explicit range), `build_event_detail` + chart resolution fallback; State/Window/Inspect-event selectboxes, "Showing X of Y events" caption, detail metrics/status/alert text/chart snapshot; 4 new tests incl. AppTest filter switching & detail card; refreshed both screenshots; README + reports index updated; v1 frozen files untouched | `pytest`: 137 passed (18 dashboard tests); `reports/dashboard.png`, `reports/demo_live_dashboard.png` show filters + detail card with chart; no read-only violations |
 | 2027-01-01 | Phase 2 / M18 | Alert robustness: schema v3 `alerts.kind` + `UNIQUE(event_id, kind)` with table-rebuild migration; EventEngine `cooldown_minutes=10` (suppressed within 10 min after RESOLVED, restart-safe, boundary tested) and `notify_resolution` (default off; one text-only "Surge ended" alert row; pipeline delivers both kinds; dashboard joins activation only); `retry_failed_alerts` + `energy-anomaly retry-alerts` (real failures only, respects dry_run, never raises, id filter); config keys `detector.cooldown_minutes`, `alerting.notify_resolution`; dashboard_url flow tested; 13 new/updated tests; docs/spec/decisions D45/README updated; v1 frozen files untouched | `pytest`: 150 passed; CLI `retry-alerts --help` OK; new lifecycle/alerts/pipeline/store/dashboard tests pass |
+| 2027-01-01 | Phase 2 / M19 | Uncertainty report + frozen guard: `uncertainty.py` bootstrap CIs (binomial recall, Poisson FA/day, nonparametric median delay), `frozen_guard.py` SHA-256 manifest of 20 v1 frozen files (tag v1.0-frozen/commit d17faba), scripts + 9 tests; generated `reports/v1_uncertainty.{json,md}` from saved frozen results only (House1 28.3% [18.3,40.0] @0.940 [0.796,1.097]; House2 15.0% [6.7,25.0] @0.791 [0.636,0.954]; House5 26.7% [15.0,38.3] @0.931 [0.783,1.085]; delay 1.0 [1.0,1.0]); README/reports index/spec/D46 updated; v1 files byte-unchanged (20 hashes verified) | `pytest`: 159 passed; `scripts/frozen_guard.py` ok 20 checked; `reports/v1_uncertainty.*`, `reports/v1_frozen_hashes.json` |
 
 ---
 

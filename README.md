@@ -33,9 +33,17 @@ holdout scoring. One final evaluation run followed; no retuning happened afterwa
   5 plausible monitored appliance use, 5 suspected unmonitored electric shower (~10 kW),
   10 plausible unmonitored 2–4 kW loads, **0 data artefacts**; none overlapped injected
   events or gaps.
+- **Sampling noise (M19)** — 95 % bootstrap CIs computed from the saved frozen results
+  (no holdout re-scoring): House 1 holdout recall 28.3 % [18.3, 40.0], FA/day 0.940
+  [0.796, 1.097]; unseen House 2 15.0 % [6.7, 25.0] / 0.791 [0.636, 0.954]; unseen House 5
+  26.7 % [15.0, 38.3] / 0.931 [0.783, 1.085]; median delay 1.0 [1.0, 1.0] everywhere.
+  With 60 injected events per set, **±1–2 events is within sampling noise**
+  (`reports/v1_uncertainty.md`); frozen v1 file hashes are pinned in
+  `reports/v1_frozen_hashes.json`.
 
-Full reports: `reports/final_results.md`, `reports/final_summary.png`,
-`reports/freeze_manifest.json`, `reports/results.md`, `reports/real_flag_review.md`.
+Full reports: `reports/final_results.md`, `reports/v1_uncertainty.md`,
+`reports/final_summary.png`, `reports/freeze_manifest.json`, `reports/results.md`,
+`reports/real_flag_review.md`.
 
 ## How it works
 

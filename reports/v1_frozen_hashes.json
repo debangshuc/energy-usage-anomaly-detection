@@ -1,0 +1,89 @@
+{
+  "schema": 1,
+  "frozen_tag": "v1.0-frozen",
+  "frozen_commit": "d17faba",
+  "generated_at": "2027-01-01T11:56:31Z",
+  "note": "SHA-256 hashes of frozen v1.0 artifacts. Any change means v1 evidence was altered; new work must write to new paths (e.g. reports/v2/, reports/v1_uncertainty.*).",
+  "files": {
+    "reports/final_results.json": {
+      "sha256": "c9d487d268e597a72462c7205d5b0339879bfe4989975cb5e18c296ad5601271",
+      "bytes": 8145
+    },
+    "reports/final_results.csv": {
+      "sha256": "fd1f22f53e5cf4e827706d7061da39a6acbe9f3171c3fe60cdfe833f6af5956f",
+      "bytes": 663
+    },
+    "reports/final_results.md": {
+      "sha256": "ebd1869411de8ea6c5f85dd0a1b67064620ec08d990ebb45840beca9a0d71ca7",
+      "bytes": 3254
+    },
+    "reports/final_summary.png": {
+      "sha256": "711a7f4b56bed064f082818e05a02bf0c32f68b23f557474aaa0626815816f21",
+      "bytes": 51653
+    },
+    "reports/freeze_manifest.json": {
+      "sha256": "a3ad18f9aacc6b7f4a27ea6669091c632bb73b506c625bd86e5abc143fc11c50",
+      "bytes": 5990
+    },
+    "reports/real_flag_review.csv": {
+      "sha256": "29a366f18e55f102fc55f8c68b7f99b0c32179f652f2d445ad57870c2e156796",
+      "bytes": 2049
+    },
+    "reports/real_flag_review.md": {
+      "sha256": "386c80a5462d4e6cc4a074630c38a16292836532a1c1bd8f8d39a9cc1ec2bc58",
+      "bytes": 4051
+    },
+    "reports/real_flag_review.json": {
+      "sha256": "f34fa069ff15f13b3f184e7625b3d50d5f8e1e813f27296447bc520548244cc1",
+      "bytes": 5746
+    },
+    "reports/results.json": {
+      "sha256": "cdaf1b3882ecb4067583a96b0c28080608ffa10fae34e2cf309881c98ffdc49c",
+      "bytes": 260659
+    },
+    "reports/results.csv": {
+      "sha256": "f42295199375ddc5e87ac7f5584828eeee95c3dbafd93081a562e22d38258eda",
+      "bytes": 579
+    },
+    "reports/results.md": {
+      "sha256": "4dab41365e7aa5e01501cf54268a75ddc13252df69ea9c45dc43571a983d266a",
+      "bytes": 2007
+    },
+    "reports/injections/tune_manifest.json": {
+      "sha256": "c64cdf555b172e1adb3eea8f06454be8f94d5120c6c0a3e0b90da6206a7d7a2e",
+      "bytes": 42778
+    },
+    "reports/injections/tune_events.csv": {
+      "sha256": "e34bfc9ea4dc95984e7fbcfe2269009b83328e356d967253e183196ab44e14c6",
+      "bytes": 6971
+    },
+    "reports/injections/holdout_manifest.json": {
+      "sha256": "1a1a8e71eb568eb8ed854eef4ca3a54069d5a2f1dffb38b247e1a99a7bf4d44e",
+      "bytes": 42775
+    },
+    "reports/injections/holdout_events.csv": {
+      "sha256": "553932e946e11ac927fc1fcb4e0988d69b8c1d8ceed31ba737468610cd4ae6e0",
+      "bytes": 7123
+    },
+    "reports/injections/summary.json": {
+      "sha256": "fec497d411b0190393b23e3240656ebce6b74f8cfe18521dbe530daf7a332690",
+      "bytes": 3016
+    },
+    "reports/baseline_comparison.png": {
+      "sha256": "f874602a0940ecb7a997ea648b56876c06ed6aa35286ac0bc7d6749e91b2760f",
+      "bytes": 46602
+    },
+    "reports/feature_importance.csv": {
+      "sha256": "b4bd51aa003033d8ebc53dca7adaac143bf0ebfbdd44f499b561ebe115de25c3",
+      "bytes": 248
+    },
+    "reports/feature_importance.png": {
+      "sha256": "a7c29026a728fd395725b3fae6443c632d71f7c24538f6a1a4a9e1512a54518f",
+      "bytes": 29503
+    },
+    "reports/model_training.json": {
+      "sha256": "914d8f41e8b093745b4f4a31a54ddb05c6bed11450465544cba40c013c34b863",
+      "bytes": 1736
+    }
+  }
+}

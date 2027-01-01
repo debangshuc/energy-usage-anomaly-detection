@@ -1,0 +1,156 @@
+{
+  "generated_at": "2027-01-01T09:51:50Z",
+  "report": "v1 supplementary uncertainty statistics (M19)",
+  "computed_from": "reports/final_results.json",
+  "holdout_rescored": false,
+  "retuned": false,
+  "bootstrap": {
+    "n_boot": 10000,
+    "level": 0.95,
+    "seed": 2027,
+    "rng": "numpy.random.default_rng"
+  },
+  "frozen_attestation": {
+    "freeze_tag": "v1.0-frozen",
+    "frozen_at": "2027-01-01T09:50:30Z",
+    "model_type": "gradient_boosting",
+    "model_version": "hist-gbm-v1",
+    "artifact_sha256": "b377c12a569691d7c44f2b654419c9463474a6d557b9b2e048e51c05d6ce3ea6",
+    "alert_threshold": 13.0,
+    "recovery_threshold": 6.5
+  },
+  "methods": {
+    "recall": "binomial bootstrap over the 60 event outcomes per set",
+    "false_alarms_per_day": "Poisson bootstrap from the saved total false-alarm count divided by calendar days (day-block bootstrap needs per-day counts not stored in v1 outputs; holdout was not re-scored)",
+    "median_delay": "nonparametric bootstrap over detected events' delays"
+  },
+  "noise_note": "With 60 injected events per evaluation set, roughly \u00b11\u20132 events is within sampling noise: differences of one or two detections between detectors, sets or reruns should not be over-interpreted.",
+  "sets": [
+    {
+      "set": "primary_holdout",
+      "label": "House 1 holdout (primary)",
+      "house": 1,
+      "days": 159.4979,
+      "valid_observations": 189264,
+      "n_events": 60,
+      "detected": 17,
+      "recall": {
+        "estimate": 0.2833333333333333,
+        "ci_low": 0.18333333333333332,
+        "ci_high": 0.4,
+        "n_events": 60,
+        "detected": 17,
+        "n_boot": 10000,
+        "level": 0.95,
+        "seed": 2027,
+        "method": "binomial bootstrap over events"
+      },
+      "false_alarms": 150,
+      "false_alarms_per_day": {
+        "estimate": 0.9404512535901728,
+        "ci_low": 0.7962487280396796,
+        "ci_high": 1.0971931291885348,
+        "false_alarms": 150,
+        "days": 159.4979,
+        "n_boot": 10000,
+        "level": 0.95,
+        "seed": 2028,
+        "method": "Poisson bootstrap from saved total count / calendar days"
+      },
+      "delay_median_min": {
+        "estimate": 1.0,
+        "ci_low": 1.0,
+        "ci_high": 1.0,
+        "n": 17,
+        "n_boot": 10000,
+        "level": 0.95,
+        "seed": 2029,
+        "method": "nonparametric median bootstrap"
+      }
+    },
+    {
+      "set": "unseen_house_2",
+      "label": "House 2 (unseen)",
+      "house": 2,
+      "days": 116.3375,
+      "valid_observations": 142389,
+      "n_events": 60,
+      "detected": 9,
+      "recall": {
+        "estimate": 0.15,
+        "ci_low": 0.06666666666666667,
+        "ci_high": 0.25,
+        "n_events": 60,
+        "detected": 9,
+        "n_boot": 10000,
+        "level": 0.95,
+        "seed": 2037,
+        "method": "binomial bootstrap over events"
+      },
+      "false_alarms": 92,
+      "false_alarms_per_day": {
+        "estimate": 0.7908026216826044,
+        "ci_low": 0.6360803696142688,
+        "ci_high": 0.9541205544214032,
+        "false_alarms": 92,
+        "days": 116.3375,
+        "n_boot": 10000,
+        "level": 0.95,
+        "seed": 2038,
+        "method": "Poisson bootstrap from saved total count / calendar days"
+      },
+      "delay_median_min": {
+        "estimate": 1.0,
+        "ci_low": 1.0,
+        "ci_high": 1.0,
+        "n": 9,
+        "n_boot": 10000,
+        "level": 0.95,
+        "seed": 2039,
+        "method": "nonparametric median bootstrap"
+      }
+    },
+    {
+      "set": "unseen_house_5",
+      "label": "House 5 (unseen)",
+      "house": 5,
+      "days": 155.7424,
+      "valid_observations": 188431,
+      "n_events": 60,
+      "detected": 16,
+      "recall": {
+        "estimate": 0.26666666666666666,
+        "ci_low": 0.15,
+        "ci_high": 0.38333333333333336,
+        "n_events": 60,
+        "detected": 16,
+        "n_boot": 10000,
+        "level": 0.95,
+        "seed": 2047,
+        "method": "binomial bootstrap over events"
+      },
+      "false_alarms": 145,
+      "false_alarms_per_day": {
+        "estimate": 0.9310245636384183,
+        "ci_low": 0.7833448052681864,
+        "ci_high": 1.0851251810682254,
+        "false_alarms": 145,
+        "days": 155.7424,
+        "n_boot": 10000,
+        "level": 0.95,
+        "seed": 2048,
+        "method": "Poisson bootstrap from saved total count / calendar days"
+      },
+      "delay_median_min": {
+        "estimate": 1.0,
+        "ci_low": 1.0,
+        "ci_high": 1.0,
+        "n": 16,
+        "n_boot": 10000,
+        "level": 0.95,
+        "seed": 2049,
+        "method": "nonparametric median bootstrap"
+      }
+    }
+  ]
+}
