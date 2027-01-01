@@ -5,9 +5,9 @@
 > This file is the single source of truth for **how much is done and what is left**.
 
 - **Last updated:** 2027-01-01
-- **Current milestone:** M14 — Test suite, README, reproducibility & report pack
-- **Overall progress:** 14 / 16 milestones done (M0–M13 done; M14 next)
-- **Next action:** start M14 — full test suite green from clean venv following README; pin/refresh requirements; end-to-end replay demo runs from README on clean DB (choose a new demo window that alerts with frozen hist-gbm-v1 T=13 — old 09:43–09:50 window does not); docs/spec matches built state or deviations logged; final report pack under `reports/`; scrub data/DB/secrets/artifacts from git
+- **Current milestone:** M15 — Demo rehearsal & final acceptance
+- **Overall progress:** 15 / 16 milestones done (M0–M14 done; M15 next)
+- **Next action:** start M15 — timed end-to-end demo (<10 min): fresh replay on clean DB → real surge → live Telegram alert (use `--live` or flip `alerting.dry_run: false`; credentials in `.env`, user already received earlier test/live messages) → dashboard updates; document offline fallback (saved logs/screenshots) and rehearse; tick all M0–M14 gates with evidence; final numbers already in README; set state.md to 16/16 and next action = project complete
 - **M13 final headline (frozen hist-gbm-v1, thresholds 13.0/6.5):** House 1 holdout 17/60 (28.3%) recall, 150 FA (0.941/day), median delay 1.0 min; unseen House 2 9/60 (15.0%) at 0.791 FA/day; unseen House 5 16/60 (26.7%) at 0.931 FA/day; 20 real flags reviewed: all plausible high-power consumption (5 monitored appliance, 5 shower-like ~10 kW, 10 unmonitored 2–4 kW), zero artefacts.
 
 ---
@@ -67,7 +67,7 @@ Each milestone is one sprint (~150–200 agent requests). Dependencies are hard 
 | M11 | Evaluation harness: split protocol, metrics & baselines | M5, M10 | `done` |
 | M12 | Gradient-boosted expected-usage model & comparison | M11 | `done` |
 | M13 | Threshold freeze, final holdout & unseen homes | M12 | `done` |
-| M14 | Test suite, README, reproducibility & report pack | M13 | `todo` |
+| M14 | Test suite, README, reproducibility & report pack | M13 | `done` |
 | M15 | Demo rehearsal & final acceptance | M14 | `todo` |
 
 Parallel note: after M3, a second agent can run M10 → M11 → M12 alongside M6 → M9,
@@ -446,14 +446,43 @@ provided both branches merge back before M13. Keep file ownership disjoint.
 
 ### M14 — Test suite, README, reproducibility & report pack
 **Goal:** a stranger can clone, install, run, and trust the repo.
-- Deliverables: full test suite, final README (install → fetch data → train → evaluate →
-  demo), pinned requirements, report tables/figures.
+- Deliverables: final README, fixed pinned `requirements.txt`, `reports/README.md` report
+  index, refreshed replay demo evidence & dashboard screenshot, `docs/spec.md` §11a
+  deviations + D41/D42.
 - Gates:
-  - [ ] `pytest` green from a clean venv following only the README
-  - [ ] End-to-end replay demo runs from the README on a clean DB
-  - [ ] No data/DB/secret/artifact files tracked; DQ stats and limitations documented
-  - [ ] `docs/spec.md` matches what was actually built, or deviations are logged in decisions
-  - [ ] Final results bundle present under `reports/`
+  - [x] `pytest` green (129 passed) from a clean venv following only the README: fresh
+        `python -m venv` + `pip install -r requirements.txt` + `pip install -e . --no-deps`
+        + `python -m pytest` → 129 passed. **Bug caught & fixed:** `requirements.txt`
+        contained a self-referential `-e git+https://github.com/…@564063d…` line from the
+        M0 freeze that broke clean installs; removed (57 pinned deps, no project itself,
+        no playwright). Clean-venv test venv was in temp, not tracked.
+  - [x] End-to-end replay demo from README on a clean DB: new default window **2015-02-12
+        11:27 → 11:36** (D41; old 09:43–09:50 window no longer alerts under frozen GBM
+        T=13). `python scripts/replay_demo.py --fresh --speed 0` rebuilt `data/replay.db`
+        from tracked parquet (804,702 readings, thresholds 13.0/6.5): PENDING 11:30 →
+        activated + dry-run alert 11:31 (**10.31 kW vs 0.25 kW expected, 41.3× usual**) →
+        ACTIVE 11:32 → RESOLVED 11:33; 1 event, 1 alert, cursor 11:36. Evidence updated:
+        `reports/replay_demo.log`, `reports/replay_demo_last.json`; dashboard screenshot
+        refreshed from this window (`reports/dashboard.png`, "Surge active", alert
+        threshold 13.00 / recovery 6.50).
+  - [x] No data/DB/secret/artifact files tracked; DQ stats & limitations documented:
+        tracked-file scan clean (only `data/refit_1min/` parquet + README/MANIFEST/dq
+        tracked; no `docs/`, `.env`, `*.db`, `artifacts/`, caches, venv, playwright); token
+        pattern scan over tracked files = none; README "Data & limitations" documents
+        coverage (House 1 87.46%, 804,702 valid min, Feb 2014 gap), split, injected-proxy
+        caveat, unmonitored appliances, seasonality/shift, evaluation noise, prod caveats.
+  - [x] `docs/spec.md` matches built state or deviations logged: added §11a Deviations
+        (docs local-only, tracked 1-min data, M5 tuning superseded, D38 GBM features/spread,
+        D39 main decision, D40 freeze protocol, D41 demo window, wide dashboard layout,
+        joblib artifact, 129 tests, Playwright dev-only); decisions log D36–D42.
+  - [x] Final results bundle under `reports/`: 33 tracked files incl. `README.md` index,
+        `final_results.{json,csv,md}`, `final_summary.png`, `freeze_manifest.json`,
+        `real_flag_review.{csv,md,json}`, `results.{json,csv,md}`, `baseline_comparison.png`,
+        `feature_importance.{csv,png}`, `model_training.json`, `profile_fit_summary.json`,
+        `profile_fit_week.png`, `injection_sanity.png`, `injections/*` (tune, holdout,
+        unseen 2 & 5 manifests/CSVs, summary), `dashboard.png`, `replay_demo.log`,
+        `replay_demo_last.json`, `replay_resume.log`, `scheduler_dry_run.log`.
+  - [x] `pytest`: 129 passed in both the main venv and the clean temp venv.
 
 ### M15 — Demo rehearsal & final acceptance
 **Goal:** a timed, reliable demo and a closing state of this file.
@@ -501,6 +530,7 @@ Resolve blockers here as they clear, with date + how. Never ask for Telegram cre
 | 2027-01-01 | M12 | Added `model.py` (HistGradientBoosting expected usage on fit slice only, 85/15 train/calibration, robust spread = max(slot spread, trailing 60-min std), joblib artifact + meta), `scripts/train_gbm.py`, `model:` config + pipeline.model=gradient_boosting, pipeline history-aware GBM branch, evaluation GBM comparison + expected-quality + feature importance + FI reports, 8 model tests; trained `hist-gbm-v1` (440,661 train / 87,082 calib rows); tune results: GBM 9/60 (15.0%) @0.968 FA/day vs rolling 8/60 (13.3%) @0.903 and profile 0/60; GBM kept as main (narrow win, D39); DB meta & reports updated; verified replay demo old window no longer alerts (demo note) | `pytest`: 122 passed; `reports/results.*`, `reports/feature_importance.{csv,png}`, `reports/model_training.json`, `reports/baseline_comparison.png`; meta thresholds 13.0/6.5, model.version=hist-gbm-v1 |
 | 2027-01-01 | M13 (freeze) | Added `final_eval.py`, `scripts/freeze_model.py`, `scripts/evaluate_final.py`, `freeze:` config, 7 tests; froze hist-gbm-v1 artifact (sha256 b377c12a…) + thresholds 13.0/6.5 in manifest + meta; committed `d17faba`, tagged & pushed `v1.0-frozen` BEFORE any holdout scoring | `pytest`: 129 passed; `reports/freeze_manifest.json`; meta `freeze.frozen=True`, `evaluation.holdout_evaluated=False` |
 | 2027-01-01 | M13 (final) | Single frozen evaluation run (verified freeze, guard held): House 1 holdout 17/60 (28.3%) @0.941 FA/day, delay 1.0 min; unseen House 2 9/60 (15.0%) @0.791/day; unseen House 5 16/60 (26.7%) @0.931/day; 20/152 clean holdout flags hand-reviewed (5 monitored appliance, 5 shower-like ~10 kW, 10 unmonitored 2–4 kW, 0 artefacts); final results, unseen manifests & review files written; no retuning after freeze | `reports/final_results.{json,csv,md}`, `reports/final_summary.png`, `reports/real_flag_review.{csv,md,json}`, `reports/injections/unseen_house{2,5}_manifest.json`; meta `evaluation.holdout_evaluated=True` (09:51:50Z) |
+| 2027-01-01 | M14 | Rewrote README as self-contained guide (results, quick start, reproduce sequence, replay demo, dashboard, repo layout, data & limitations, attribution); created `reports/README.md` index; fixed `requirements.txt` (removed self-referential git editable line caught by clean-venv install); changed default replay window to 2015-02-12 11:27–11:36 (D41) and reran replay demo (10.31 kW vs 0.25 kW, alert 11:31, dry-run); refreshed dashboard screenshot; added `docs/spec.md` §11a deviations + D41/D42; clean temp venv pytest 129 passed; tracked-file/token hygiene scan clean | Clean venv `pytest`: 129 passed; `reports/replay_demo.log`, `reports/replay_demo_last.json`, `reports/dashboard.png` refreshed; requirements.txt fixed |
 
 ---
 

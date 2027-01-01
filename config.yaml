@@ -81,8 +81,8 @@ model:
 
 replay:
   speed: 30                             # simulated minutes per real minute in replay_demo (0 = no sleep)
-  start: "2015-01-06 09:43"             # default replay window (contains a real surge at 09:46-09:47)
-  end: "2015-01-06 09:50"
+  start: "2015-02-12 11:27"             # default demo window: real ~10.3 kW surge (pending 11:30, alert 11:31, resolved 11:33) detected by frozen hist-gbm-v1 at T=13
+  end: "2015-02-12 11:36"
   db_path: "data/replay.db"             # gitignored throwaway replay database
 
 detector:
