@@ -137,8 +137,13 @@ Read-only (`mode=ro`), light neutral theme, auto-refresh every 30 s plus a manua
 button. The chart has two panels: usage vs expected ± spread (band clipped at ≥ 0 kW) on top,
 residual score vs the alert/recovery thresholds with confirmation diamonds below; a "Data may
 be stale" note appears when the pipeline cursor runs ahead of the last stored score
-(`dashboard.stale_after_minutes: 60`). Screenshots: `reports/dashboard.png` (active surge at
-2015-02-12 11:31) and `reports/demo_live_dashboard.png` (resolved, Alert Sent).
+(`dashboard.stale_after_minutes: 60`). The events table has **State** (All / ACTIVE / PENDING
+/ RESOLVED) and **Window** (All time / last 1, 7 or 30 days) filters, and an **event detail**
+card lets you inspect any event: actual/expected kW, × usual, score, duration, alert delivery
+status/error, full alert message text and the chart snapshot when available. Screenshots:
+`reports/dashboard.png` (active surge at 2015-02-12 11:31) and `reports/demo_live_dashboard.png`
+(resolved, Alert Sent). Alerts stay read-only in the dashboard; failed deliveries are retried
+via the CLI (`energy-anomaly retry-alerts`, added in M18).
 
 ### Telegram credentials (optional)
 

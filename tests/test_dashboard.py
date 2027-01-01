@@ -349,6 +349,133 @@ def test_streamlit_app_renders_with_refresh_button(tmp_path, monkeypatch):
         assert not at.exception
 
 
+# ---------------------------------------------------- event detail & filters
+
+
+def test_enriched_events_include_payload_status_and_detail(tmp_path):
+    db = _build_demo_db(tmp_path / "demo.db", status="RESOLVED", with_gap=False)
+    data = dashboard.load_dashboard_data(db, _cfg(tmp_path))
+    events = data["events"]
+    assert len(events) == 1
+    ev = events[0]
+    assert ev["alert_status"] == "Sent"
+    assert ev["alert_channel"] == "telegram"
+    assert "Unusual electricity surge detected" in ev["alert_text"]
+    assert ev["alert_chart_path"] is None  # demo DB built without charts
+
+    detail = dashboard.build_event_detail(ev, _cfg(tmp_path), anchor=pd.Timestamp(data["last_scored"]))
+    assert detail["event_id"] == 1 and detail["state"] == "RESOLVED"
+    assert detail["onset"] == "2024-01-01 01:00 UTC"
+    assert detail["resolved"] == "2024-01-01 01:03 UTC"
+    assert detail["duration_min"] == 4
+    assert detail["actual_kw"] == pytest.approx(5.4, abs=0.01)
+    assert detail["expected_kw"] == pytest.approx(0.4, abs=0.01)
+    assert detail["multiplier"] == pytest.approx(13.5, abs=0.1)
+    assert detail["score"] == pytest.approx(33.3, abs=0.1)
+    assert detail["alert_status"] == "Sent"
+    assert detail["alert_error"] is None
+    assert "Unusual electricity surge detected" in detail["alert_text"]
+    assert detail["chart_path"] is None and detail["chart_name"] is None
+
+
+def test_filter_events_by_state_window_and_range():
+    anchor = pd.Timestamp("2024-01-31 12:00:00")
+    events = [
+        {"id": 1, "state": "RESOLVED", "onset_ts": ts_to_str(anchor - pd.Timedelta(hours=12))},
+        {"id": 2, "state": "ACTIVE", "onset_ts": ts_to_str(anchor - pd.Timedelta(days=3))},
+        {"id": 3, "state": "PENDING", "onset_ts": ts_to_str(anchor - pd.Timedelta(days=10))},
+        {"id": 4, "state": "RESOLVED", "onset_ts": ts_to_str(anchor - pd.Timedelta(days=40))},
+    ]
+    ids = lambda rows: [int(r["id"]) for r in rows]
+
+    assert ids(dashboard.filter_events(events)) == [1, 2, 3, 4]
+    assert ids(dashboard.filter_events(events, state="All")) == [1, 2, 3, 4]
+    assert ids(dashboard.filter_events(events, state="resolved")) == [1, 4]
+    assert ids(dashboard.filter_events(events, state="ACTIVE")) == [2]
+    assert ids(dashboard.filter_events(events, state="PENDING")) == [3]
+    with pytest.raises(ValueError):
+        dashboard.filter_events(events, state="broken")
+
+    assert ids(dashboard.filter_events(events, last_days=1, anchor=anchor)) == [1]
+    assert ids(dashboard.filter_events(events, last_days=7, anchor=anchor)) == [1, 2]
+    assert ids(dashboard.filter_events(events, last_days=30, anchor=anchor)) == [1, 2, 3]
+    assert ids(dashboard.filter_events(events, last_days=60, anchor=anchor)) == [1, 2, 3, 4]
+    assert ids(dashboard.filter_events(events, state="RESOLVED", last_days=7, anchor=anchor)) == [1]
+    with pytest.raises(ValueError):
+        dashboard.filter_events(events, last_days=7)  # anchor required
+    with pytest.raises(ValueError):
+        dashboard.filter_events(events, last_days=0, anchor=anchor)
+
+    start = anchor - pd.Timedelta(days=5)
+    assert ids(dashboard.filter_events(events, start=start, end=anchor)) == [1, 2]
+    # explicit start/end take priority over last_days
+    assert ids(dashboard.filter_events(events, last_days=1, start=anchor - pd.Timedelta(days=20), end=anchor)) == [1, 2, 3]
+    # boundaries are inclusive
+    boundary = [{"id": 9, "state": "RESOLVED", "onset_ts": ts_to_str(anchor - pd.Timedelta(days=1))}]
+    assert ids(dashboard.filter_events(boundary, last_days=1, anchor=anchor)) == [9]
+
+
+def test_build_event_detail_chart_resolution_and_missing_fallback(tmp_path):
+    chart_file = tmp_path / "charts" / "event_9.png"
+    chart_file.parent.mkdir(parents=True, exist_ok=True)
+    chart_file.write_bytes(b"\x89PNG fake")
+    cfg = _cfg(tmp_path)
+    cfg["alerting"]["chart_dir"] = str(chart_file.parent)
+    ev = {
+        "id": 9, "state": "ACTIVE", "onset_ts": "2024-01-01 00:00:00", "resolved_ts": None,
+        "peak_ts": "2024-01-01 00:01:00", "peak_kw": 3.2, "expected_kw": 0.4, "score": 22.0,
+        "multiplier": 8.0, "alert_ok": 0, "alert_error": "dry_run (not sent)", "alert_status": "Dry-run",
+        "alert_channel": "telegram", "alert_created_at": "2024-01-01T00:01:05Z",
+        "alert_text": "Unusual electricity surge detected\nTime: Mon 00:01 UTC",
+        "alert_chart_path": str(chart_file),
+    }
+    detail = dashboard.build_event_detail(ev, cfg, anchor=pd.Timestamp("2024-01-01 00:05:00"))
+    assert detail["chart_path"] == str(chart_file)
+    assert detail["chart_name"] == "event_9.png"
+    assert detail["duration_min"] == 6  # active event: onset -> anchor inclusive
+    assert detail["alert_status"] == "Dry-run" and detail["alert_error"] == "dry_run (not sent)"
+    assert "Unusual electricity surge detected" in detail["alert_text"]
+
+    # payload path missing/from another machine -> fallback to configured chart_dir by filename
+    ev_other_machine = dict(ev, alert_chart_path=r"Z:\old\artifacts\charts\event_9.png")
+    detail2 = dashboard.build_event_detail(ev_other_machine, cfg, anchor=pd.Timestamp("2024-01-01 00:05:00"))
+    assert detail2["chart_path"] == str(chart_file)
+
+    # chart missing everywhere -> graceful: chart_path None but chart_name kept for the note
+    ev_missing = dict(ev, alert_chart_path=str(tmp_path / "charts" / "event_404.png"))
+    detail3 = dashboard.build_event_detail(ev_missing, cfg, anchor=None)
+    assert detail3["chart_path"] is None and detail3["chart_name"] == "event_404.png"
+    assert detail3["duration_min"] == 2  # unresolved without anchor -> onset..peak inclusive
+
+
+def test_streamlit_filters_and_detail_card(tmp_path, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+
+    db = _build_demo_db(tmp_path / "app.db", status="RESOLVED", with_gap=False)
+    monkeypatch.setenv("ENERGY_ANOMALY_DB", str(db))
+    at = AppTest.from_file(str(REPO_ROOT / "src" / "energy_anomaly" / "dashboard.py"), default_timeout=30)
+    at.run()
+    assert not at.exception
+    labels = [sb.label for sb in at.selectbox]
+    assert "State" in labels and "Window" in labels and "Inspect event" in labels
+    assert len(at.dataframe) == 1
+
+    state_box = [sb for sb in at.selectbox if sb.label == "State"][0]
+    state_box.set_value("PENDING").run()
+    assert not at.exception
+    assert len(at.dataframe) == 0
+    assert any("No events match these filters" in c.value for c in at.caption)
+
+    state_box = [sb for sb in at.selectbox if sb.label == "State"][0]
+    state_box.set_value("RESOLVED").run()
+    assert not at.exception and len(at.dataframe) == 1
+
+    # detail card shows the alert message text and delivery status
+    assert any("Unusual electricity surge detected" in c.value for c in at.code)
+    assert any("Alert: Sent" in c.value for c in at.caption)
+    assert any("Event #1" in c.value for c in at.caption)
+
+
 def test_figure_works_with_actual_only(tmp_path):
     db = tmp_path / "raw.db"
     init_db(db)

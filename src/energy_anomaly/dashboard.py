@@ -142,6 +142,107 @@ def _format_events_table(events: list[dict[str, Any]], anchor: pd.Timestamp | No
     return df
 
 
+def filter_events(
+    events: list[dict[str, Any]],
+    state: str | None = None,
+    last_days: float | None = None,
+    anchor: Any = None,
+    start: Any = None,
+    end: Any = None,
+) -> list[dict[str, Any]]:
+    """Filter enriched events by state and optional date window (onset timestamp).
+
+    * ``state``: None/"All" or one of ACTIVE / PENDING / RESOLVED (case-insensitive).
+    * explicit ``start``/``end`` (inclusive) take priority; otherwise ``last_days`` keeps
+      events with onset in [anchor - last_days, anchor].
+    """
+    label = (state or "All").strip()
+    if label.lower() == "all":
+        out = list(events)
+    else:
+        key = label.upper()
+        if key not in {"ACTIVE", "PENDING", "RESOLVED"}:
+            raise ValueError(f"unknown event state filter: {state!r}")
+        out = [e for e in events if str(e.get("state", "")).upper() == key]
+
+    if start is not None or end is not None:
+        lo = _naive(start) if start is not None else None
+        hi = _naive(end) if end is not None else None
+        out = [
+            e for e in out
+            if (lo is None or _naive(e["onset_ts"]) >= lo) and (hi is None or _naive(e["onset_ts"]) <= hi)
+        ]
+    elif last_days is not None:
+        if anchor is None:
+            raise ValueError("anchor is required when filtering by last_days")
+        days = float(last_days)
+        if days <= 0:
+            raise ValueError("last_days must be positive")
+        end_ts = _naive(anchor)
+        cutoff = end_ts - pd.Timedelta(days=days)
+        out = [e for e in out if cutoff <= _naive(e["onset_ts"]) <= end_ts]
+    return out
+
+
+def _resolve_chart_path(chart_path: Any, cfg: Mapping[str, Any] | None = None) -> Path | None:
+    """Resolve an alert's chart snapshot on this machine (payload path, then chart_dir fallback)."""
+    if not chart_path:
+        return None
+    candidate = Path(str(chart_path))
+    if candidate.exists():
+        return candidate
+    try:
+        cfg = cfg or load_config()
+        alt = resolve_path((cfg.get("alerting") or {}).get("chart_dir", "artifacts/charts")) / candidate.name
+        if alt.exists():
+            return alt
+    except Exception:
+        pass
+    return None
+
+
+def _event_duration_min(ev: Mapping[str, Any], anchor: Any = None) -> int:
+    onset = _naive(ev["onset_ts"])
+    resolved = _naive(ev["resolved_ts"]) if ev.get("resolved_ts") else None
+    if resolved is not None:
+        reference = resolved
+    elif anchor is not None:
+        reference = _naive(anchor)
+    else:
+        reference = _naive(ev.get("peak_ts") or ev["onset_ts"])
+    return max(0, int(round((reference - onset).total_seconds() / 60.0)) + 1)
+
+
+def build_event_detail(
+    ev: Mapping[str, Any],
+    cfg: Mapping[str, Any] | None = None,
+    anchor: Any = None,
+) -> dict[str, Any]:
+    """Display payload for one event's detail card (all fields plain/serialisable)."""
+    onset = _naive(ev["onset_ts"])
+    resolved = _naive(ev["resolved_ts"]) if ev.get("resolved_ts") else None
+    chart_path = _resolve_chart_path(ev.get("alert_chart_path"), cfg)
+    mult = ev.get("multiplier")
+    return {
+        "event_id": int(ev["id"]),
+        "state": str(ev.get("state", "")),
+        "onset": onset.strftime("%Y-%m-%d %H:%M UTC"),
+        "resolved": resolved.strftime("%Y-%m-%d %H:%M UTC") if resolved is not None else None,
+        "duration_min": _event_duration_min(ev, anchor),
+        "actual_kw": None if ev.get("peak_kw") is None else round(float(ev["peak_kw"]), 2),
+        "expected_kw": None if ev.get("expected_kw") is None else round(float(ev["expected_kw"]), 2),
+        "multiplier": None if mult is None else round(float(mult), 1),
+        "score": None if ev.get("score") is None else round(float(ev["score"]), 1),
+        "alert_status": str(ev.get("alert_status") or _alert_label(ev.get("alert_ok"), ev.get("alert_error"))),
+        "alert_error": ev.get("alert_error"),
+        "alert_channel": ev.get("alert_channel"),
+        "alert_created_at": ev.get("alert_created_at"),
+        "alert_text": str(ev.get("alert_text") or ""),
+        "chart_path": str(chart_path) if chart_path is not None else None,
+        "chart_name": Path(str(ev["alert_chart_path"])).name if ev.get("alert_chart_path") else None,
+    }
+
+
 def _gap_runs(present: pd.Series) -> list[tuple[pd.Timestamp, pd.Timestamp]]:
     """Consecutive runs of False (missing minutes) as (start, end) timestamp pairs."""
     missing = ~present.astype(bool)
@@ -254,17 +355,32 @@ def load_dashboard_data(
             "recovery": None if recovery_threshold is None else float(recovery_threshold),
         }
 
-        # events joined with alert status
+        # events joined with alert status + payload (for the detail card)
         events: list[dict[str, Any]] = []
         if "events" in tables:
             rows = conn.execute(
                 """
-                SELECT e.*, a.ok AS alert_ok, a.error AS alert_error
+                SELECT e.*, a.id AS alert_id, a.ok AS alert_ok, a.error AS alert_error,
+                       a.created_at AS alert_created_at, a.channel AS alert_channel,
+                       a.payload AS alert_payload
                 FROM events e LEFT JOIN alerts a ON a.event_id = e.id
                 ORDER BY e.id
                 """
             ).fetchall()
-            events = [dict(r) for r in rows]
+            for r in rows:
+                ev = dict(r)
+                raw_payload = ev.pop("alert_payload", None)
+                payload_data: dict[str, Any] = {}
+                if raw_payload:
+                    try:
+                        loaded = json.loads(raw_payload)
+                        payload_data = loaded if isinstance(loaded, dict) else {}
+                    except (TypeError, ValueError):
+                        payload_data = {}
+                ev["alert_status"] = _alert_label(ev.get("alert_ok"), ev.get("alert_error"))
+                ev["alert_text"] = str(payload_data.get("text") or "")
+                ev["alert_chart_path"] = payload_data.get("chart_path")
+                events.append(ev)
 
         active = [e for e in events if e["state"] == "ACTIVE"]
         pending = [e for e in events if e["state"] == "PENDING"]
@@ -284,6 +400,7 @@ def load_dashboard_data(
         else:
             result["status"] = "ok"
 
+        result["events"] = events
         result["events_table"] = _format_events_table(events, anchor)
 
         # ---- chart window: last `hours` of scored data (or raw readings if unscored)
@@ -614,11 +731,83 @@ def _render_streamlit() -> None:
         )
 
         st.markdown("#### Events & alerts")
-        events_df = data["events_table"]
-        if events_df is None or events_df.empty:
+        events = data.get("events") or []
+        if not events:
             st.caption("No surge events recorded yet.")
         else:
-            st.dataframe(events_df, hide_index=True, width="stretch")
+            anchor_ts = None
+            anchor_txt = data.get("last_scored") or data.get("freshness")
+            if anchor_txt:
+                anchor_ts = _naive(anchor_txt)
+
+            window_options: dict[str, int | None] = {
+                "All time": None, "Last 1 day": 1, "Last 7 days": 7, "Last 30 days": 30,
+            }
+            fcol1, fcol2 = st.columns(2)
+            with fcol1:
+                state_label = st.selectbox(
+                    "State", ["All", "ACTIVE", "PENDING", "RESOLVED"], index=0, key="events_state_filter"
+                )
+            with fcol2:
+                window_label = st.selectbox(
+                    "Window", list(window_options.keys()), index=0, key="events_window_filter"
+                )
+
+            filtered = filter_events(
+                events, state=state_label, last_days=window_options[window_label], anchor=anchor_ts
+            )
+            filtered_df = _format_events_table(filtered, anchor_ts)
+            if filtered_df.empty:
+                st.caption("No events match these filters.")
+            else:
+                st.dataframe(filtered_df, hide_index=True, width="stretch")
+                st.caption(
+                    f"Showing {len(filtered)} of {len(events)} events · read-only view "
+                    "(failed alert deliveries are retried with the CLI `energy-anomaly retry-alerts`)"
+                )
+
+            st.markdown("##### Event detail")
+            ids = [int(e["id"]) for e in events]
+            by_id = {int(e["id"]): e for e in events}
+            selected_id = st.selectbox(
+                "Inspect event",
+                options=ids,
+                index=len(ids) - 1,
+                key="event_detail_id",
+                format_func=lambda eid: (
+                    f"#{eid} · {by_id[eid].get('state', '?')} · {str(by_id[eid]['onset_ts'])[:16]} UTC"
+                ),
+            )
+            detail = build_event_detail(by_id[int(selected_id)], cfg, anchor_ts)
+            m1, m2, m3, m4, m5 = st.columns(5)
+            m1.metric("Actual", f"{detail['actual_kw']:.2f} kW" if detail["actual_kw"] is not None else "—")
+            m2.metric("Expected", f"{detail['expected_kw']:.2f} kW" if detail["expected_kw"] is not None else "—")
+            m3.metric("× usual", f"{detail['multiplier']:.1f}×" if detail["multiplier"] is not None else "—")
+            m4.metric("Score", f"{detail['score']:.1f}" if detail["score"] is not None else "—")
+            m5.metric("Duration", f"{detail['duration_min']} min")
+            resolved_txt = detail["resolved"] or "still open"
+            st.caption(f"Event #{detail['event_id']} · {detail['state']} · {detail['onset']} → {resolved_txt}")
+            status_bits = [f"Alert: {detail['alert_status']}"]
+            if detail.get("alert_channel"):
+                status_bits.append(f"channel {detail['alert_channel']}")
+            if detail.get("alert_created_at"):
+                status_bits.append(f"created {detail['alert_created_at']}")
+            if detail.get("alert_error"):
+                status_bits.append(f"error {detail['alert_error']}")
+            st.caption(" · ".join(status_bits))
+            if detail["alert_text"]:
+                st.code(detail["alert_text"], language=None)
+            else:
+                st.caption("No alert payload stored for this event.")
+            if detail["chart_path"]:
+                st.image(detail["chart_path"], caption=f"Chart snapshot — {detail['chart_name']}")
+            elif detail.get("chart_name"):
+                st.caption(
+                    f"Chart snapshot `{detail['chart_name']}` is not available on this machine "
+                    "(artifacts are gitignored)."
+                )
+            else:
+                st.caption("No chart snapshot was generated for this event.")
 
         st.markdown("#### Data quality")
         dq = data.get("data_quality")

@@ -5,9 +5,9 @@
 > This file is the single source of truth for **how much is done and what is left**.
 
 - **Last updated:** 2027-01-01
-- **Current milestone:** **M17** — Dashboard event detail & filters
-- **Overall progress:** **Phase 1: 16 / 16 done** (M0–M15, tag `v1.0-frozen`) · **Phase 2: 1 / 12 done** (M16 done; M17 next)
-- **Next action:** start **M17** — event selector + detail card (message text, delivery status, chart snapshot), events table state/date filters, read-only preserved, tests + screenshot refresh. Phase 2 order: M16–M18 → M19–M21 → M22–M24 → M25–M27. Confirmed by user: **P1 MIT licence**, **P2 docs stay local**, **P3 v2 success criteria accepted**.
+- **Current milestone:** **M18** — Alert robustness: cooldown, retries, resolution notice
+- **Overall progress:** **Phase 1: 16 / 16 done** (M0–M15, tag `v1.0-frozen`) · **Phase 2: 2 / 12 done** (M16–M17 done; M18 next)
+- **Next action:** start **M18** — `detector.cooldown_minutes` (default 10, restart-safe, tested on oscillating scores), `energy-anomaly retry-alerts` for real failed deliveries (never dry-run), optional `alerting.notify_resolution` (default off; alert kind migration), dashboard URL/port docs; all tests green, v1 frozen files untouched. Phase 2 order: M16–M18 → M19–M21 → M22–M24 → M25–M27. Confirmed by user: **P1 MIT licence**, **P2 docs stay local**, **P3 v2 success criteria accepted**.
 - **v1 freeze rule (do not break):** M13 outputs are frozen evidence — never edit/regenerate/retune `reports/final_results.*`, `reports/freeze_manifest.json`, `reports/real_flag_review.{csv,md,json}`, `reports/final_summary.png`, `reports/results.*` (unless proven byte/numerically identical by a parity test), `reports/injections/{tune,holdout}_manifest.json`, commit `d17faba` / tag `v1.0-frozen`, or the `evaluation.holdout_evaluated` state. Phase 2 detection work happens only in M25–M27 with separate v2 paths/version.
 - **M13 final headline (frozen hist-gbm-v1, thresholds 13.0/6.5):** House 1 holdout 17/60 (28.3%) recall, 150 FA (0.941/day), median delay 1.0 min; unseen House 2 9/60 (15.0%) at 0.791 FA/day; unseen House 5 16/60 (26.7%) at 0.931 FA/day; 20 real flags reviewed: all plausible high-power consumption (5 monitored appliance, 5 shower-like ~10 kW, 10 unmonitored 2–4 kW), zero artefacts.
 
@@ -77,7 +77,7 @@ Each milestone is one sprint (~150–200 agent requests). Dependencies are hard 
 | M14 | Test suite, README, reproducibility & report pack | M13 | `done` |
 | M15 | Demo rehearsal & final acceptance | M14 | `done` |
 | **M16** | **Phase 2 — Dashboard insights & chart polish** | M15 | `done` |
-| **M17** | **Phase 2 — Dashboard event detail & filters** | M16 | `todo` |
+| **M17** | **Phase 2 — Dashboard event detail & filters** | M16 | `done` |
 | **M18** | **Phase 2 — Alert robustness: cooldown, retry, resolution notice** | M16 (parallel-safe with M17) | `todo` |
 | **M19** | **Phase 2 — Uncertainty statistics for reports (v1 supplementary)** | M15 | `todo` |
 | **M20** | **Phase 2 — Operating curve & explained-vs-unexplained flag analysis** | M19 | `todo` |
@@ -580,17 +580,32 @@ are sequential and must not start before M24 closes the v1.1 polish/report pack.
 
 ### M17 — Dashboard event detail & filters
 **Goal:** a manager can inspect one alert end-to-end from the dashboard.
-- Deliverables: updated `dashboard.py`, tests, screenshot.
+- Deliverables: updated `src/energy_anomaly/dashboard.py`, `tests/test_dashboard.py`,
+  refreshed `reports/dashboard.png` & `reports/demo_live_dashboard.png`, README/report index.
 - Gates:
-  - [ ] Event selector + detail card: event id/state/onset/resolved/duration, actual vs
-        expected kW, × usual, score, alert delivery status/error, full alert message text,
-        chart snapshot image if the artifact exists (graceful note if missing)
-  - [ ] Events table filters: state (All / ACTIVE / PENDING / RESOLVED) and last-N-days or
-        date range; stable defaults; plain empty states
-  - [ ] Read-only preserved (`mode=ro`, no send/retry/tune controls; retry is a CLI action
-        only, hint text allowed)
-  - [ ] Tests for new query/filter/detail functions + AppTest/browser render check;
-        `pytest` green; README dashboard section updated; screenshot refreshed
+  - [x] Event selector + detail card: `load_dashboard_data` enriches events with alert
+        id/status/error/channel/created/text/chart from payload; `build_event_detail` +
+        `_resolve_chart_path` show event id/state/onset/resolved/duration, Actual/Expected
+        kW, × usual, Score, alert status/error/channel/created, full alert message (code
+        block) and chart snapshot image (`st.image`) with fallback to `alerting.chart_dir`
+        by filename; graceful captions when chart/payload missing (tested: enriched events,
+        detail fields, chart resolution, missing fallback, active duration vs anchor)
+  - [x] Events table filters: State selectbox (All / ACTIVE / PENDING / RESOLVED) and Window
+        selectbox (All time / Last 1 day / Last 7 days / Last 30 days) driven by pure
+        `filter_events(events, state, last_days, anchor, start, end)` (inclusive bounds,
+        explicit range priority, validation errors) with "No events match these filters."
+        empty state and "Showing X of Y events" caption; pure tests + AppTest (PENDING → 0
+        rows + caption; RESOLVED → 1 row)
+  - [x] Read-only preserved: `mode=ro` unchanged; no send/retry/tune controls (only hint
+        caption "retried with CLI `energy-anomaly retry-alerts`"); source-scan test passes;
+        AppTest + browser render show no exceptions
+  - [x] Tests: 4 new dashboard tests (enriched/detail, filter state/window/range, chart
+        resolution & missing fallback, AppTest filters + detail card alert text/status);
+        full **`pytest`: 137 passed** (18 dashboard tests)
+  - [x] README dashboard section + `reports/README.md` updated; screenshots refreshed:
+        `reports/dashboard.png` (active, Dry-run alert, detail card with code text + chart
+        snapshot) and `reports/demo_live_dashboard.png` (resolved, Alert: Sent, detail card);
+        v1 frozen files untouched.
 
 ### M18 — Alert robustness: cooldown, retries, resolution notice
 **Goal:** no alert storms from oscillating loads, recover failed deliveries, close the loop.
@@ -799,6 +814,7 @@ Resolve blockers here as they clear, with date + how. Never ask for Telegram cre
 | 2027-01-01 | M15 | Final timed live demo rehearsal (76.4 s, exit 0): `replay_demo.py --fresh --live --speed 30` → pending 11:30, **live Telegram alert 11:31 (message_id=4, sendPhoto, ok=1; 10.31 kW vs 0.25 kW, 41.3×)**, active 11:32, resolved 11:33; dashboard on live replay DB captured (Event #1 RESOLVED, Alert Sent → `reports/demo_live_dashboard.png`); offline dry-run fallback tested (27.1 s, exit 0, no network) with all fallback assets verified; wrote local `docs/demo-runbook.md`; README/reports index updated; all gates verified ticked; state closed at 16/16 | `reports/replay_demo.log`, `reports/replay_demo_last.json` (delivery_mode live, alert ok=1), `reports/demo_live_dashboard.png`, `reports/dashboard.png`, `reports/final_results.md`; 93 checked gates, 0 unticked |
 | 2027-01-01 | Phase 2 | User approved all improvement tracks; added Phase 2 milestones **M16–M27** (0/12 todo) with priority order: UX/alert robustness (M16–M18) → evaluation credibility & speed (M19–M21) → CI/licence/reproducibility/report (M22–M24) → v2 detection under fresh protocol (M25–M27); added immutability rule for v1.0-frozen outputs (D43) and open questions P1–P3 | `state.md` (Phase 2 section + table + blockers), `docs/decisions.md` D43; no code/data changed yet |
 | 2027-01-01 | Phase 2 / M16 | Confirmed P1 MIT, P2 docs local, P3 criteria (D44). Dashboard polish: score panel (residual score + alert 13.0/recovery 6.5 lines + confirmation diamonds), expected band clipped ≥0, `dashboard.stale_after_minutes=60` stale detection + "Data may be stale" message, Refresh button, caption wording; 4 new tests incl. Streamlit AppTest; refreshed active & resolved screenshots; v1 frozen files untouched | `pytest`: 133 passed; `reports/dashboard.png`, `reports/demo_live_dashboard.png` refreshed; `src/energy_anomaly/dashboard.py`, `config.yaml` |
+| 2027-01-01 | Phase 2 / M17 | Dashboard event detail & filters: enriched events with alert payload fields; `filter_events` (state + window/explicit range), `build_event_detail` + chart resolution fallback; State/Window/Inspect-event selectboxes, "Showing X of Y events" caption, detail metrics/status/alert text/chart snapshot; 4 new tests incl. AppTest filter switching & detail card; refreshed both screenshots; README + reports index updated; v1 frozen files untouched | `pytest`: 137 passed (18 dashboard tests); `reports/dashboard.png`, `reports/demo_live_dashboard.png` show filters + detail card with chart; no read-only violations |
 
 ---
 
