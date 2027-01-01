@@ -5,9 +5,9 @@
 > This file is the single source of truth for **how much is done and what is left**.
 
 - **Last updated:** 2027-01-01
-- **Current milestone:** M15 — Demo rehearsal & final acceptance
-- **Overall progress:** 15 / 16 milestones done (M0–M14 done; M15 next)
-- **Next action:** start M15 — timed end-to-end demo (<10 min): fresh replay on clean DB → real surge → live Telegram alert (use `--live` or flip `alerting.dry_run: false`; credentials in `.env`, user already received earlier test/live messages) → dashboard updates; document offline fallback (saved logs/screenshots) and rehearse; tick all M0–M14 gates with evidence; final numbers already in README; set state.md to 16/16 and next action = project complete
+- **Current milestone:** — (complete)
+- **Overall progress:** 16 / 16 milestones done (M0–M15 done)
+- **Next action:** **Project complete** — no remaining milestones. Optional future polish (e.g., UI refresh) only if the user asks. Do not retune or re-run the frozen holdout evaluation (single-run guard + tag `v1.0-frozen`).
 - **M13 final headline (frozen hist-gbm-v1, thresholds 13.0/6.5):** House 1 holdout 17/60 (28.3%) recall, 150 FA (0.941/day), median delay 1.0 min; unseen House 2 9/60 (15.0%) at 0.791 FA/day; unseen House 5 16/60 (26.7%) at 0.931 FA/day; 20 real flags reviewed: all plausible high-power consumption (5 monitored appliance, 5 shower-like ~10 kW, 10 unmonitored 2–4 kW), zero artefacts.
 
 ---
@@ -68,7 +68,7 @@ Each milestone is one sprint (~150–200 agent requests). Dependencies are hard 
 | M12 | Gradient-boosted expected-usage model & comparison | M11 | `done` |
 | M13 | Threshold freeze, final holdout & unseen homes | M12 | `done` |
 | M14 | Test suite, README, reproducibility & report pack | M13 | `done` |
-| M15 | Demo rehearsal & final acceptance | M14 | `todo` |
+| M15 | Demo rehearsal & final acceptance | M14 | `done` |
 
 Parallel note: after M3, a second agent can run M10 → M11 → M12 alongside M6 → M9,
 provided both branches merge back before M13. Keep file ownership disjoint.
@@ -486,13 +486,33 @@ provided both branches merge back before M13. Keep file ownership disjoint.
 
 ### M15 — Demo rehearsal & final acceptance
 **Goal:** a timed, reliable demo and a closing state of this file.
-- Deliverables: demo runbook (`docs/demo-runbook.md`), fallback plan, final state update.
+- Deliverables: `docs/demo-runbook.md` (local-only), live demo evidence
+  `reports/replay_demo.log`, `reports/replay_demo_last.json`,
+  `reports/demo_live_dashboard.png`; README + `reports/README.md` updated; final state.
 - Gates:
-  - [ ] Timed end-to-end run (< 10 min): replay → surge → Telegram received → dashboard updates
-  - [ ] Offline fallback (saved replay output/screenshots) documented and tested
-  - [ ] All M0–M14 gates ticked with evidence
-  - [ ] Final numbers copied into README/report summary
-  - [ ] `state.md` shows 16/16 done and next action = project complete
+  - [x] Timed end-to-end run (< 10 min): 2027-01-01 15:49:54 → 15:50:41 UTC, **76.4 s**
+        total (`replay_demo.py --fresh --live --speed 30`): replay DB rebuilt (804,702
+        readings, thresholds 13.0/6.5); PENDING 11:30 → activated + **live Telegram alert
+        11:31** (`10.31 kW vs 0.25 kW expected, 41.3× usual`, message_id **4**, sendPhoto,
+        attempts 1, `alerts.ok=1`) → ACTIVE 11:32 → RESOLVED 11:33 → 1 event/1 alert,
+        cursor 11:36. Dashboard on the live replay DB rendered Event #1 RESOLVED 11:30→11:33,
+        peak 10.31 vs 0.25 kW, 41.3×, score 68.5, State RESOLVED, **Alert Sent**
+        (`reports/demo_live_dashboard.png`); active-state screenshot `reports/dashboard.png`.
+  - [x] Offline fallback documented and tested: `docs/demo-runbook.md` fallback section;
+        dry-run replay on separate DB `artifacts/fallback_demo/replay.db`
+        (`--fresh --speed 0`, no network) → exit 0 in **27.1 s** with dry-run alert; all
+        fallback assets verified present/non-empty (`reports/replay_demo.log`,
+        `replay_demo_last.json`, `dashboard.png`, `demo_live_dashboard.png`,
+        `final_results.md`, `replay_resume.log`, `scheduler_dry_run.log`); live summary
+        restored afterwards so tracked evidence remains the live run.
+  - [x] All M0–M14 gates ticked with evidence (verified: zero unticked gate checkboxes
+        remain in this file).
+  - [x] Final numbers copied into README/report summary: House 1 holdout 17/60 = 28.3% at
+        0.941 FA/day, median delay 1.0 min; unseen House 2 9/60 = 15.0% at 0.791/day; unseen
+        House 5 16/60 = 26.7% at 0.931/day; tune comparison, feature importance, real-flag
+        review summary — all in README, `reports/final_results.md`, `reports/results.md`
+        and indexed in `reports/README.md`.
+  - [x] `state.md` shows **16/16 done** and next action = project complete.
 
 ---
 
@@ -531,6 +551,7 @@ Resolve blockers here as they clear, with date + how. Never ask for Telegram cre
 | 2027-01-01 | M13 (freeze) | Added `final_eval.py`, `scripts/freeze_model.py`, `scripts/evaluate_final.py`, `freeze:` config, 7 tests; froze hist-gbm-v1 artifact (sha256 b377c12a…) + thresholds 13.0/6.5 in manifest + meta; committed `d17faba`, tagged & pushed `v1.0-frozen` BEFORE any holdout scoring | `pytest`: 129 passed; `reports/freeze_manifest.json`; meta `freeze.frozen=True`, `evaluation.holdout_evaluated=False` |
 | 2027-01-01 | M13 (final) | Single frozen evaluation run (verified freeze, guard held): House 1 holdout 17/60 (28.3%) @0.941 FA/day, delay 1.0 min; unseen House 2 9/60 (15.0%) @0.791/day; unseen House 5 16/60 (26.7%) @0.931/day; 20/152 clean holdout flags hand-reviewed (5 monitored appliance, 5 shower-like ~10 kW, 10 unmonitored 2–4 kW, 0 artefacts); final results, unseen manifests & review files written; no retuning after freeze | `reports/final_results.{json,csv,md}`, `reports/final_summary.png`, `reports/real_flag_review.{csv,md,json}`, `reports/injections/unseen_house{2,5}_manifest.json`; meta `evaluation.holdout_evaluated=True` (09:51:50Z) |
 | 2027-01-01 | M14 | Rewrote README as self-contained guide (results, quick start, reproduce sequence, replay demo, dashboard, repo layout, data & limitations, attribution); created `reports/README.md` index; fixed `requirements.txt` (removed self-referential git editable line caught by clean-venv install); changed default replay window to 2015-02-12 11:27–11:36 (D41) and reran replay demo (10.31 kW vs 0.25 kW, alert 11:31, dry-run); refreshed dashboard screenshot; added `docs/spec.md` §11a deviations + D41/D42; clean temp venv pytest 129 passed; tracked-file/token hygiene scan clean | Clean venv `pytest`: 129 passed; `reports/replay_demo.log`, `reports/replay_demo_last.json`, `reports/dashboard.png` refreshed; requirements.txt fixed |
+| 2027-01-01 | M15 | Final timed live demo rehearsal (76.4 s, exit 0): `replay_demo.py --fresh --live --speed 30` → pending 11:30, **live Telegram alert 11:31 (message_id=4, sendPhoto, ok=1; 10.31 kW vs 0.25 kW, 41.3×)**, active 11:32, resolved 11:33; dashboard on live replay DB captured (Event #1 RESOLVED, Alert Sent → `reports/demo_live_dashboard.png`); offline dry-run fallback tested (27.1 s, exit 0, no network) with all fallback assets verified; wrote local `docs/demo-runbook.md`; README/reports index updated; all gates verified ticked; state closed at 16/16 | `reports/replay_demo.log`, `reports/replay_demo_last.json` (delivery_mode live, alert ok=1), `reports/demo_live_dashboard.png`, `reports/dashboard.png`, `reports/final_results.md`; 93 checked gates, 0 unticked |
 
 ---
 

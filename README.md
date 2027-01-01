@@ -115,8 +115,13 @@ Default demo window `2015-02-12 11:27 → 11:36` (real ~10.3 kW surge): PENDING 
 11:31 (`10.31 kW vs 0.25 kW expected, 41.3× usual`), ACTIVE 11:32, RESOLVED 11:33. Re-running
 without `--fresh` resumes from the SQLite cursor. The APScheduler entry point is
 `python scripts\scheduler.py` (replay-scheduled or live mode; `--ticks 1` for a single run).
-See `reports/replay_demo.log`, `reports/replay_demo_last.json` and `reports/scheduler_dry_run.log`
-for recorded evidence (the scheduler log is from the earlier M8 window/thresholds).
+Final live rehearsal (M15): `replay_demo.py --fresh --live --speed 30` ran end-to-end in
+**76.4 s**, delivering the alert to Telegram (message_id=4, sendPhoto) and updating the
+dashboard (`reports/demo_live_dashboard.png`, Alert `Sent`; active-state view
+`reports/dashboard.png`). Offline dry-run fallback takes ~27 s with no network and uses the
+saved evidence in `reports/`. See `reports/replay_demo.log`,
+`reports/replay_demo_last.json` and `reports/scheduler_dry_run.log` (scheduler log is from
+the earlier M8 window/thresholds).
 
 ### Dashboard
 

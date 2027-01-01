@@ -40,10 +40,11 @@ correspond to the frozen run recorded in `state.md` (tag `v1.0-frozen`, artifact
 
 | File | Content |
 |---|---|
-| `replay_demo.log`, `replay_demo_last.json` | Final replay demo (2015-02-12 11:27→11:36, frozen model): PENDING 11:30, alert 11:31, RESOLVED 11:33, dry-run delivery |
+| `replay_demo.log`, `replay_demo_last.json` | Final **live** replay demo (M15, 2015-02-12 11:27→11:36, frozen model): PENDING 11:30, alert sent to Telegram 11:31 (message_id=4, sendPhoto), ACTIVE 11:32, RESOLVED 11:33; 76.4 s end-to-end |
 | `replay_resume.log` | M8 kill/resume evidence (historical window/thresholds) |
 | `scheduler_dry_run.log` | M8 APScheduler dry-run evidence (8 ticks; historical window/thresholds) |
-| `dashboard.png` | Read-only Streamlit dashboard screenshot on the frozen model (Surge active 2015-02-12 11:30, 10.31 kW vs 0.25 kW, 41.3×, alert threshold 13.00 / recovery 6.50) |
+| `dashboard.png` | Streamlit dashboard during the active surge (frozen model, 2015-02-12 11:30, 10.31 kW vs 0.25 kW, 41.3×, thresholds 13.00 / 6.50) |
+| `demo_live_dashboard.png` | Streamlit dashboard after the live replay: Event #1 11:30→11:33 RESOLVED, peak 10.31 kW vs 0.25 kW, 41.3×, score 68.5, Alert **Sent** |
 | `real_flag_review.*` | See final evaluation section |
 
 Note: the tracked 1-minute data lives in `data/refit_1min/` (not under reports).
