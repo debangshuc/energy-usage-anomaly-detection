@@ -1,0 +1,34 @@
+{
+  "reviewed": 20,
+  "total_clean_holdout_flags": 152,
+  "sampling": "20 evenly spaced clean-series triggers across the holdout period (out of 152 total clean flags)",
+  "categories": {
+    "plausible monitored appliance use": 5,
+    "suspected unmonitored electric shower (~10 kW)": 5,
+    "plausible unmonitored high-power load (2-4 kW, no monitored channel activity)": 10,
+    "data artefact (gap/step)": 0
+  },
+  "flags": [
+    {"flag_id": 1, "ts": "2015-02-01 11:35:00", "assessment": "suspected unmonitored electric shower (~10 kW)", "note": "10.35 kW, stays ~10 kW the next minute; no monitored IAM channel active (shower is not one of House 1's 9 channels). Physically plausible."},
+    {"flag_id": 2, "ts": "2015-02-06 09:37:00", "assessment": "plausible monitored appliance use", "note": "2.62 kW matches Washing Machine channel at 2.25 kW in the ±2 min window."},
+    {"flag_id": 3, "ts": "2015-02-11 16:10:00", "assessment": "plausible unmonitored high-power load (2-4 kW, no monitored channel activity)", "note": "3.36 kW single-minute step from 1.62 kW; no monitored channel ≥0.2 kW (likely kettle/cooking/other unmonitored appliance)."},
+    {"flag_id": 4, "ts": "2015-02-17 10:02:00", "assessment": "suspected unmonitored electric shower (~10 kW)", "note": "10.40 kW with 9.15 kW the following minute; characteristic of an electric shower, unmonitored."},
+    {"flag_id": 5, "ts": "2015-02-22 01:07:00", "assessment": "plausible unmonitored high-power load (2-4 kW, no monitored channel activity)", "note": "2.29 kW at 01:07, sustained into the next minute, no monitored channel; uncommon hour — worth a manager check, not obviously erroneous."},
+    {"flag_id": 6, "ts": "2015-02-25 15:49:00", "assessment": "plausible unmonitored high-power load (2-4 kW, no monitored channel activity)", "note": "3.40 kW from 2.02 kW; no monitored channel active (afternoon appliance)."},
+    {"flag_id": 7, "ts": "2015-03-21 17:44:00", "assessment": "plausible unmonitored high-power load (2-4 kW, no monitored channel activity)", "note": "3.71 kW rising to 4.98 kW next minute; no monitored channel (likely cooking/heating load)."},
+    {"flag_id": 8, "ts": "2015-03-29 02:11:00", "assessment": "plausible monitored appliance use", "note": "1.26 kW while Electric Heater channel is at 1.01 kW; night-time heater use, plausible."},
+    {"flag_id": 9, "ts": "2015-04-01 16:37:00", "assessment": "plausible unmonitored high-power load (2-4 kW, no monitored channel activity)", "note": "2.57 kW, drops to 0.19 kW the next minute (end of a short high-power burst); no monitored channel."},
+    {"flag_id": 10, "ts": "2015-04-14 09:25:00", "assessment": "suspected unmonitored electric shower (~10 kW)", "note": "10.30 kW, followed by 10.35 kW; unmonitored ~10 kW load."},
+    {"flag_id": 11, "ts": "2015-04-18 15:40:00", "assessment": "plausible monitored appliance use", "note": "2.44 kW matches Washing Machine channel at 2.33 kW in the window."},
+    {"flag_id": 12, "ts": "2015-04-26 08:54:00", "assessment": "suspected unmonitored electric shower (~10 kW)", "note": "10.22 kW with 10.07 kW the next minute; ~10 kW plateau, unmonitored."},
+    {"flag_id": 13, "ts": "2015-05-02 07:19:00", "assessment": "plausible unmonitored high-power load (2-4 kW, no monitored channel activity)", "note": "3.32 kW from 1.89 kW; no monitored channel (morning kettle/other)."},
+    {"flag_id": 14, "ts": "2015-05-06 16:28:00", "assessment": "plausible unmonitored high-power load (2-4 kW, no monitored channel activity)", "note": "3.20 kW from 1.21 kW, sustained next minute; no monitored channel."},
+    {"flag_id": 15, "ts": "2015-05-20 15:03:00", "assessment": "plausible monitored appliance use", "note": "4.83 kW rising to 5.50 kW; Washing Machine channel active at 2.26 kW plus likely an unmonitored load — plausible mixed laundry/heating use."},
+    {"flag_id": 16, "ts": "2015-05-27 11:32:00", "assessment": "plausible unmonitored high-power load (2-4 kW, no monitored channel activity)", "note": "3.30 kW step from 1.24 kW, sustained next minute; no monitored channel."},
+    {"flag_id": 17, "ts": "2015-06-01 15:54:00", "assessment": "plausible unmonitored high-power load (2-4 kW, no monitored channel activity)", "note": "3.97 kW dropping to 2.02 kW next minute; no monitored channel."},
+    {"flag_id": 18, "ts": "2015-06-07 22:04:00", "assessment": "plausible unmonitored high-power load (2-4 kW, no monitored channel activity)", "note": "3.42 kW at 22:04, sustained next minute; no monitored channel (late-evening appliance)."},
+    {"flag_id": 19, "ts": "2015-06-30 12:34:00", "assessment": "suspected unmonitored electric shower (~10 kW)", "note": "10.29 kW step from 5.88 kW; no monitored channel; ~10 kW load again consistent with an electric shower."},
+    {"flag_id": 20, "ts": "2015-07-08 06:22:00", "assessment": "plausible monitored appliance use", "note": "2.50 kW matches Washing Machine channel at 2.33 kW in the window."}
+  ],
+  "summary": "All 20 inspected clean-series holdout flags are physically plausible high-power consumption events; none looks like a sensor glitch, gap-boundary or meter artefact (all had valid adjacent minutes, none overlaps an injected event). 5 match a monitored appliance (washing machine or electric heater), 5 are ~10 kW plateaus strongly resembling an unmonitored electric shower, and 10 are 2-4 kW loads with no monitored channel activity (unmonitored cooking/kettle/etc.). This confirms the false-alarm counts are dominated by real, unlabelled high-power usage: the frozen threshold flags genuine unusual consumption (~0.9/day) rather than noise, which is the intended precautionary behaviour but also explains the modest recall against the much smaller injected-event labelling set."
+}

@@ -1,0 +1,4 @@
+set,group,house,slice_start,slice_end_inclusive,days,valid_observations,n_events,detected,missed,recall,false_alarms,false_alarms_per_day,median_delay_min,delay_q1_min,delay_q3_min,mean_delay_min,triggers_total
+primary_holdout,"House 1 (primary, injected holdout)",1,2015-02-01 00:00:00,2015-07-10 11:56:00,159.4979,189264,60,17,43,0.2833,150,0.9405,1.0,1.0,1.0,1.0,167
+unseen_house_2,unseen home (frozen model),2,2015-02-01 00:00:00,2015-05-28 08:05:00,116.3375,142389,60,9,51,0.15,92,0.7908,1.0,1.0,1.0,1.0,101
+unseen_house_5,unseen home (frozen model),5,2015-02-01 00:00:00,2015-07-06 17:48:00,155.7424,188431,60,16,44,0.2667,145,0.931,1.0,1.0,1.0,1.0,161

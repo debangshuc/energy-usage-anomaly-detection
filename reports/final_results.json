@@ -1,0 +1,284 @@
+{
+  "generated_at": "2027-01-01T09:51:50Z",
+  "run": "single final frozen-model evaluation after freeze attestation (no re-tuning)",
+  "attestation": {
+    "frozen_at": "2027-01-01T09:50:30Z",
+    "freeze_tag": "v1.0-frozen",
+    "freeze_manifest": "reports/freeze_manifest.json",
+    "model_type": "gradient_boosting",
+    "model_version": "hist-gbm-v1",
+    "artifact_sha256": "b377c12a569691d7c44f2b654419c9463474a6d557b9b2e048e51c05d6ce3ea6",
+    "alert_threshold": 13.0,
+    "recovery_threshold": 6.5,
+    "persistence_readings": 2,
+    "detection_window_minutes": 5,
+    "target_false_alarms_per_day": 1.0,
+    "retuned_after_freeze": false,
+    "holdout_used_before_freeze": false,
+    "single_run": true
+  },
+  "primary_holdout": {
+    "house": 1,
+    "slice_start": "2015-02-01 00:00:00",
+    "slice_end_inclusive": "2015-07-10 11:56:00",
+    "days": 159.4979,
+    "valid_observations": 189264,
+    "n_events": 60,
+    "injection_manifest": "reports/injections/holdout_manifest.json",
+    "detected": 17,
+    "missed": 43,
+    "recall": 0.2833,
+    "false_alarms": 150,
+    "false_alarms_per_day": 0.9405,
+    "triggers_total": 167,
+    "delays_min": [
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ],
+    "median_delay_min": 1.0,
+    "delay_q1_min": 1.0,
+    "delay_q3_min": 1.0,
+    "mean_delay_min": 1.0,
+    "min_delay_min": 1.0,
+    "max_delay_min": 1.0,
+    "by_tier": {
+      "magnitude": {
+        "large": {
+          "total": 20,
+          "detected": 7,
+          "recall": 0.35
+        },
+        "medium": {
+          "total": 20,
+          "detected": 8,
+          "recall": 0.4
+        },
+        "small": {
+          "total": 20,
+          "detected": 2,
+          "recall": 0.1
+        }
+      },
+      "duration": {
+        "medium": {
+          "total": 20,
+          "detected": 3,
+          "recall": 0.15
+        },
+        "short": {
+          "total": 20,
+          "detected": 7,
+          "recall": 0.35
+        },
+        "long": {
+          "total": 20,
+          "detected": 7,
+          "recall": 0.35
+        }
+      },
+      "cells": {
+        "large|medium": {
+          "total": 7,
+          "detected": 1,
+          "recall": 0.14285714285714285
+        },
+        "medium|short": {
+          "total": 7,
+          "detected": 5,
+          "recall": 0.7142857142857143
+        },
+        "large|long": {
+          "total": 7,
+          "detected": 4,
+          "recall": 0.5714285714285714
+        },
+        "small|short": {
+          "total": 7,
+          "detected": 0,
+          "recall": 0.0
+        },
+        "medium|medium": {
+          "total": 7,
+          "detected": 2,
+          "recall": 0.2857142857142857
+        },
+        "large|short": {
+          "total": 6,
+          "detected": 2,
+          "recall": 0.3333333333333333
+        },
+        "small|medium": {
+          "total": 6,
+          "detected": 0,
+          "recall": 0.0
+        },
+        "medium|long": {
+          "total": 6,
+          "detected": 1,
+          "recall": 0.16666666666666666
+        },
+        "small|long": {
+          "total": 7,
+          "detected": 2,
+          "recall": 0.2857142857142857
+        }
+      }
+    },
+    "clean_slice_flags_total": 152,
+    "real_flags_sampled": 20
+  },
+  "unseen_homes": {
+    "2": {
+      "house": 2,
+      "slice_start": "2015-02-01 00:00:00",
+      "slice_end_inclusive": "2015-05-28 08:05:00",
+      "days": 116.3375,
+      "valid_observations": 142389,
+      "n_events": 60,
+      "injection_manifest": "reports/injections/unseen_house2_manifest.json",
+      "detected": 9,
+      "missed": 51,
+      "recall": 0.15,
+      "false_alarms": 92,
+      "false_alarms_per_day": 0.7908,
+      "triggers_total": 101,
+      "delays_min": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "median_delay_min": 1.0,
+      "delay_q1_min": 1.0,
+      "delay_q3_min": 1.0,
+      "mean_delay_min": 1.0,
+      "min_delay_min": 1.0,
+      "max_delay_min": 1.0,
+      "tier_counts": {
+        "magnitude": {
+          "medium": 21,
+          "small": 21,
+          "large": 18
+        },
+        "duration": {
+          "medium": 20,
+          "long": 20,
+          "short": 20
+        },
+        "cells": {
+          "medium|medium": 7,
+          "small|long": 7,
+          "small|medium": 7,
+          "medium|short": 7,
+          "large|long": 6,
+          "medium|long": 7,
+          "large|short": 6,
+          "small|short": 7,
+          "large|medium": 6
+        }
+      }
+    },
+    "5": {
+      "house": 5,
+      "slice_start": "2015-02-01 00:00:00",
+      "slice_end_inclusive": "2015-07-06 17:48:00",
+      "days": 155.7424,
+      "valid_observations": 188431,
+      "n_events": 60,
+      "injection_manifest": "reports/injections/unseen_house5_manifest.json",
+      "detected": 16,
+      "missed": 44,
+      "recall": 0.2667,
+      "false_alarms": 145,
+      "false_alarms_per_day": 0.931,
+      "triggers_total": 161,
+      "delays_min": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "median_delay_min": 1.0,
+      "delay_q1_min": 1.0,
+      "delay_q3_min": 1.0,
+      "mean_delay_min": 1.0,
+      "min_delay_min": 1.0,
+      "max_delay_min": 1.0,
+      "tier_counts": {
+        "magnitude": {
+          "medium": 19,
+          "small": 21,
+          "large": 20
+        },
+        "duration": {
+          "short": 19,
+          "medium": 21,
+          "long": 20
+        },
+        "cells": {
+          "medium|short": 6,
+          "small|medium": 7,
+          "small|short": 7,
+          "small|long": 7,
+          "large|short": 6,
+          "medium|long": 6,
+          "large|long": 7,
+          "medium|medium": 7,
+          "large|medium": 7
+        }
+      }
+    }
+  },
+  "real_flag_review": {
+    "review_csv": "reports/real_flag_review.csv",
+    "reviewed": 20,
+    "clean_slice_flags_total": 152,
+    "note": "Flags are clean-series triggers in the holdout period (no injections applied).",
+    "review_md": "reports/real_flag_review.md",
+    "categories": {
+      "plausible monitored appliance use": 5,
+      "suspected unmonitored electric shower (~10 kW)": 5,
+      "plausible unmonitored high-power load (2-4 kW, no monitored channel activity)": 10,
+      "data artefact (gap/step)": 0
+    },
+    "summary": "All 20 inspected clean-series holdout flags are physically plausible high-power consumption events; none looks like a sensor glitch, gap-boundary or meter artefact (all had valid adjacent minutes, none overlaps an injected event). 5 match a monitored appliance (washing machine or electric heater), 5 are ~10 kW plateaus strongly resembling an unmonitored electric shower, and 10 are 2-4 kW loads with no monitored channel activity (unmonitored cooking/kettle/etc.). This confirms the false-alarm counts are dominated by real, unlabelled high-power usage: the frozen threshold flags genuine unusual consumption (~0.9/day) rather than noise, which is the intended precautionary behaviour but also explains the modest recall against the much smaller injected-event labelling set."
+  },
+  "notes": [
+    "Thresholds and model artifact were frozen before this evaluation (reports/freeze_manifest.json, tag v1.0-frozen).",
+    "No threshold, feature or model tuning was performed in this evaluation.",
+    "False alarms = frozen-threshold triggers overlapping no injected event window; FA/day uses calendar days of each evaluated slice.",
+    "Unseen homes (2 & 5) were scored with the frozen House-1 model and thresholds, with no domain adaptation."
+  ]
+}

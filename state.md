@@ -5,10 +5,10 @@
 > This file is the single source of truth for **how much is done and what is left**.
 
 - **Last updated:** 2027-01-01
-- **Current milestone:** M13 — Threshold freeze, final holdout & unseen homes
-- **Overall progress:** 13 / 16 milestones done (M0–M12 done; M13 next)
-- **Next action:** start M13 — freeze GBM + thresholds (T=13.0 / recovery 6.5, model `hist-gbm-v1`) and tag/attest BEFORE touching holdout; single final holdout evaluation using `reports/injections/holdout_manifest.json` (60 events) + clean holdout real-flag hand-check (≥20 flags); score frozen model on unseen REFIT Homes 2 & 5 (per-home recall / FA per day); write final results table/figures
-- **M12 outcome to keep in mind:** GBM main 9/60 (15.0%) at 0.968 FA/day vs rolling baseline 8/60 (13.3%) at 0.903 FA/day and seasonal profile 0/60 — narrow win, documented (D39); expected-usage accuracy is better than profile (MAE 0.305 vs 0.342, median AE 0.063 vs 0.071 kW). Old replay demo window 2015-01-06 09:43–09:50 no longer alerts under GBM T=13 (pending 09:46 cancelled 09:47) — M15 must choose a new demo window.
+- **Current milestone:** M14 — Test suite, README, reproducibility & report pack
+- **Overall progress:** 14 / 16 milestones done (M0–M13 done; M14 next)
+- **Next action:** start M14 — full test suite green from clean venv following README; pin/refresh requirements; end-to-end replay demo runs from README on clean DB (choose a new demo window that alerts with frozen hist-gbm-v1 T=13 — old 09:43–09:50 window does not); docs/spec matches built state or deviations logged; final report pack under `reports/`; scrub data/DB/secrets/artifacts from git
+- **M13 final headline (frozen hist-gbm-v1, thresholds 13.0/6.5):** House 1 holdout 17/60 (28.3%) recall, 150 FA (0.941/day), median delay 1.0 min; unseen House 2 9/60 (15.0%) at 0.791 FA/day; unseen House 5 16/60 (26.7%) at 0.931 FA/day; 20 real flags reviewed: all plausible high-power consumption (5 monitored appliance, 5 shower-like ~10 kW, 10 unmonitored 2–4 kW), zero artefacts.
 
 ---
 
@@ -66,7 +66,7 @@ Each milestone is one sprint (~150–200 agent requests). Dependencies are hard 
 | M10 | Anomaly injection engine (real appliance-profile replay) | M2, M3 | `done` |
 | M11 | Evaluation harness: split protocol, metrics & baselines | M5, M10 | `done` |
 | M12 | Gradient-boosted expected-usage model & comparison | M11 | `done` |
-| M13 | Threshold freeze, final holdout & unseen homes | M12 | `todo` |
+| M13 | Threshold freeze, final holdout & unseen homes | M12 | `done` |
 | M14 | Test suite, README, reproducibility & report pack | M13 | `todo` |
 | M15 | Demo rehearsal & final acceptance | M14 | `todo` |
 
@@ -407,13 +407,42 @@ provided both branches merge back before M13. Keep file ownership disjoint.
 
 ### M13 — Threshold freeze, final holdout & unseen homes
 **Goal:** the reportable headline result, produced without holdout peeking.
-- Deliverables: final results table + figures, real-flag review notes, extra-home results.
+- Deliverables: `src/energy_anomaly/final_eval.py`, `scripts/freeze_model.py`,
+  `scripts/evaluate_final.py`, `tests/test_final_eval.py`, `freeze:` config block,
+  `reports/freeze_manifest.json`, `reports/final_results.{json,csv,md}`,
+  `reports/final_summary.png`, `reports/real_flag_review.{csv,md,json}`,
+  `reports/injections/unseen_house{2,5}_manifest.json`.
 - Gates:
-  - [ ] Threshold(s) frozen and tagged before the first holdout run; recorded in `meta`
-  - [ ] Single final holdout evaluation run; no re-tuning afterwards (attested in log)
-  - [ ] Headline numbers written: event recall, FA/day, median delay (± spread)
-  - [ ] Frozen model scored on 2 unseen REFIT homes; per-home recall/FA/day reported
-  - [ ] ≥ 20 real (non-injected) flags hand-inspected; notes on plausibility recorded
+  - [x] Thresholds + model frozen and tagged before first holdout run: `freeze_model.py`
+        wrote `reports/freeze_manifest.json` (frozen_at 2027-01-01T09:50:30Z, model
+        `hist-gbm-v1` artifact sha256 `b377c12a…`, alert 13.0 / recovery 6.5, persistence 2,
+        window 5, budget 1.0, split, holdout homes [2,5], policy no-retune) + meta
+        `freeze.frozen=True`, `freeze.holdout_evaluated_before_freeze=False`; committed
+        `d17faba`, annotated tag **`v1.0-frozen`** created & pushed BEFORE holdout scoring
+  - [x] Single final holdout run, no re-tuning, attested: `scripts/evaluate_final.py`
+        verified freeze (artifact hash + config + thresholds; tamper tests pass),
+        `ensure_holdout_not_evaluated` guard active, ran once at 2027-01-01T09:51:50Z; meta
+        `evaluation.holdout_evaluated=True`; attestation block in final_results.json/md
+        (`retuned_after_freeze: false`, `holdout_used_before_freeze: false`, `single_run:
+        true`); no thresholds/model changed
+  - [x] Headline numbers written (House 1 holdout 2015-02-01 → 2015-07-10, 159.5 days,
+        189,264 valid minutes, 60 injected events): **recall 17/60 = 28.3%**, **FA 150 =
+        0.941/day**, **median delay 1.0 min (IQR 1.0–1.0; min/mean/max 1.0)**; tier recall
+        small 2/20, medium 8/20, large 7/20; short 7/20, medium 3/20, long 7/20
+  - [x] Frozen model scored on 2 unseen REFIT homes (frozen thresholds, no domain
+        adaptation, 60 deterministic injected surges each, manifests saved): House 2
+        (116.3 days) **9/60 = 15.0%**, 92 FA (**0.791/day**), delay 1.0 min; House 5
+        (155.7 days) **16/60 = 26.7%**, 145 FA (**0.931/day**), delay 1.0 min
+  - [x] ≥ 20 real flags hand-inspected with plausibility notes: 152 clean-series holdout
+        flags total; 20 evenly spaced reviewed → 5 plausible monitored appliance use
+        (washing machine / electric heater), 5 suspected unmonitored electric shower
+        (~10 kW plateaus), 10 plausible unmonitored 2–4 kW loads, 0 data artefacts; none
+        overlapped injected events or gaps (`reports/real_flag_review.{csv,md,json}`)
+  - [x] `pytest`: 129 passed (7 new final_eval tests: freeze manifest/meta/idempotency,
+        freeze refused post-holdout, tamper detection, single-run guard, delay summary,
+        tier breakdown, final report rendering)
+- Notes: final reports `reports/final_results.{json,csv,md}`, `reports/final_summary.png`;
+  freeze manifest & tag pushed; holdout results are single-run frozen-model numbers.
 
 ### M14 — Test suite, README, reproducibility & report pack
 **Goal:** a stranger can clone, install, run, and trust the repo.
@@ -470,6 +499,8 @@ Resolve blockers here as they clear, with date + how. Never ask for Telegram cre
 | 2027-01-01 | M10 | Added `injection.py` (real appliance-episode extraction → 12,334-episode pool, tier-stratified selection in tune/holdout, fit-slice guard, apply, manifest round-trip, artifacts writer), `scripts/inject.py`, `injection:` config, 10 tests; fixed inclusive duration tiers and forward-window baseline check caught by tests; generated 60-event manifests + CSVs + summary + sanity plot | `pytest`: 103 passed; `reports/injections/` (tune/holdout manifests 60 events each, all 9 tier cells 6–7); `reports/injection_sanity.png` |
 | 2027-01-01 | M11 | Added `evaluation.py` (split/guard, metrics_from_triggers, rolling z-score baseline, profile scoring, tune evaluation orchestration, DB meta update, reports writer + comparison plot), `scripts/evaluate.py`, `baselines.rolling`/`evaluation.results_*` config, 11 tests; ran tune evaluation on real 60-event manifest (holdout NOT touched): main profile T=310.45 0/60 recall 0 FA/day, rolling z-score T=15.50 8/60 (13.3%) 0.903 FA/day, profile baseline identical; updated DB meta & wrote results files | `pytest`: 114 passed; `reports/results.{json,csv,md}`, `reports/baseline_comparison.png`; meta `detector.provisional=False`, `evaluation.holdout_used=False`, `tuned_slice=tune` |
 | 2027-01-01 | M12 | Added `model.py` (HistGradientBoosting expected usage on fit slice only, 85/15 train/calibration, robust spread = max(slot spread, trailing 60-min std), joblib artifact + meta), `scripts/train_gbm.py`, `model:` config + pipeline.model=gradient_boosting, pipeline history-aware GBM branch, evaluation GBM comparison + expected-quality + feature importance + FI reports, 8 model tests; trained `hist-gbm-v1` (440,661 train / 87,082 calib rows); tune results: GBM 9/60 (15.0%) @0.968 FA/day vs rolling 8/60 (13.3%) @0.903 and profile 0/60; GBM kept as main (narrow win, D39); DB meta & reports updated; verified replay demo old window no longer alerts (demo note) | `pytest`: 122 passed; `reports/results.*`, `reports/feature_importance.{csv,png}`, `reports/model_training.json`, `reports/baseline_comparison.png`; meta thresholds 13.0/6.5, model.version=hist-gbm-v1 |
+| 2027-01-01 | M13 (freeze) | Added `final_eval.py`, `scripts/freeze_model.py`, `scripts/evaluate_final.py`, `freeze:` config, 7 tests; froze hist-gbm-v1 artifact (sha256 b377c12a…) + thresholds 13.0/6.5 in manifest + meta; committed `d17faba`, tagged & pushed `v1.0-frozen` BEFORE any holdout scoring | `pytest`: 129 passed; `reports/freeze_manifest.json`; meta `freeze.frozen=True`, `evaluation.holdout_evaluated=False` |
+| 2027-01-01 | M13 (final) | Single frozen evaluation run (verified freeze, guard held): House 1 holdout 17/60 (28.3%) @0.941 FA/day, delay 1.0 min; unseen House 2 9/60 (15.0%) @0.791/day; unseen House 5 16/60 (26.7%) @0.931/day; 20/152 clean holdout flags hand-reviewed (5 monitored appliance, 5 shower-like ~10 kW, 10 unmonitored 2–4 kW, 0 artefacts); final results, unseen manifests & review files written; no retuning after freeze | `reports/final_results.{json,csv,md}`, `reports/final_summary.png`, `reports/real_flag_review.{csv,md,json}`, `reports/injections/unseen_house{2,5}_manifest.json`; meta `evaluation.holdout_evaluated=True` (09:51:50Z) |
 
 ---
 

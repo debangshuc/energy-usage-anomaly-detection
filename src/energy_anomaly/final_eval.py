@@ -728,7 +728,7 @@ def render_final_report(payload: Mapping[str, Any], cfg: Mapping[str, Any] | Non
     md_path.write_text("\n".join(lines), encoding="utf-8")
 
     # --- summary figure: recall & FA/day per evaluation set
-    labels = [f"House {r['house']} — {'holdout' if r['group'].startswith('primary') else 'unseen'}" for r in rows]
+    labels = [f"House {r['house']} — {'holdout' if r['set'] == 'primary_holdout' else 'unseen'}" for r in rows]
     recall = [0.0 if r["recall"] is None else float(r["recall"]) * 100.0 for r in rows]
     fa = [float(r["false_alarms_per_day"]) for r in rows]
     colors = ["#2F6F4E"] + ["#9CA3AF"] * (len(rows) - 1)
@@ -758,7 +758,10 @@ def render_final_report(payload: Mapping[str, Any], cfg: Mapping[str, Any] | Non
         for spine in ("top", "right", "left"):
             ax.spines[spine].set_visible(False)
         ax.spines["bottom"].set_color("#D1D5DB")
-    fig.suptitle("Final evaluation — frozen hist-gbm-v1 at thresholds 13.0 / 6.5", fontsize=10, x=0.01, ha="left")
+    fig.suptitle(
+        f"Final evaluation — frozen {att['model_version']} at thresholds {att['alert_threshold']:.1f} / {att['recovery_threshold']:.1f}",
+        fontsize=10, x=0.01, ha="left",
+    )
     fig.tight_layout(rect=(0, 0, 1, 0.94))
     fig.savefig(plot_path, facecolor="white")
     plt.close(fig)
